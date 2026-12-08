@@ -44,11 +44,17 @@ class ScenarioRunner {
             (context.archive as Closure).call(archived.projects as Map, spec)
             Map gate = [job: securityJob, build: '213', allowed: !spec.upstreamViolations, violations: spec.upstreamViolations ?: []]
             j.upstream[securityJob] = ['pipeline-config.yaml': yaml.dump(archived), 'release-gate.json': groovy.json.JsonOutput.toJson(gate)] + ((spec.upstreamFiles ?: [:]) as Map)
+            for (def name : ((spec.upstreamWithout ?: []) as List)) (j.upstream[securityJob] as Map).remove(name)
         }
         Map upstreamJob = spec.var == 'devSecOpsExtendedPipeline' ? [securityPipeline: securityJob] : [:]
         Map jenkinsfile = spec.keyless ?
                 [agentNames: ['linux-agent', 'windows-agent']] + (spec.autoDetect ? [:] : [projectNames: (projects.projects as Map).keySet().join(',')]) + upstreamJob :
-                [pipelineKeys: OneViewFixtures.publishAll(j, variants[spec.var] as String, defaults.defaults as Map, platform, projects.projects as Map, upstreamJob)]
+                [pipelineKeys: OneViewFixtures.publishAll(j, variants[spec.var] as String, defaults.defaults as Map, platform, projects.projects as Map, upstreamJob + ((spec.pipeline ?: [:]) as Map))]
+        List perKey = (spec.pipelines ?: []) as List
+        for (int i = 0; i < perKey.size(); i++) {
+            String key = ((jenkinsfile.pipelineKeys ?: []) as List)[i] as String
+            if (key && perKey[i]) (((j.oneView[key] as Map).config as Map).pipeline as Map).putAll(perKey[i] as Map)
+        }
         j.resources['com/bbh/devsecops/defaults.yaml'] = yaml.dump(defaults)
         Map<String, Map> data = dataFor(spec.fail as boolean) as Map<String, Map>
 

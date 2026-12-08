@@ -1,0 +1,45 @@
+@Library('DevSecOpsJenkinsLibrary') _
+
+def KEY = '<key from OneView>'
+def run = devSecOpsStepApi.configure(pipelineKey: KEY)
+
+pipeline {
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '5', artifactNumToKeepStr: '5'))
+        timestamps()
+    }
+
+    parameters {
+        booleanParam(name: 'DEPLOY_HIGHER_ENV', defaultValue: false, description: 'Deploy to the higher test region when every stage of the security and the extended pipeline is green')
+        choice(name: 'AGENT_NAME', choices: run.agentNames, description: 'Jenkins agent label')
+    }
+
+    agent { label params.AGENT_NAME }
+
+    stages {
+        stage('Sources') {
+            steps { script { devSecOpsStepApi.monitorSources(pipelineKey: KEY) } }
+        }
+
+        stage('Download from Nexus') {
+            steps { script { devSecOpsStepApi.pullNexusSnapshot(pipelineKey: KEY) } }
+        }
+
+        stage('Deploy to the lower test region') {
+            steps { script { devSecOpsStepApi.lowerRegionDeployment(pipelineKey: KEY) } }
+        }
+
+        stage('DAST, regression, smoke and performance tests') {
+            steps { script { devSecOpsStepApi.dynamicAnalysis(pipelineKey: KEY) } }
+        }
+
+        stage('Deploy to the higher test region') {
+            steps { script { devSecOpsStepApi.higherEnvironmentDeployment(pipelineKey: KEY) } }
+        }
+    }
+
+    post {
+        always { script { devSecOpsStepApi.finish(pipelineKey: KEY) } }
+    }
+}

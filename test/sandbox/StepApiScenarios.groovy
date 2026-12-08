@@ -153,6 +153,7 @@ Closure callsOf = { Map r -> (r.j as FakeScript).calls }
 Closure readsOf = { Map r -> callsOf(r).count { it.startsWith('sh [Read the configuration from OneView]') } }
 Closure apiLines = { Map r -> logOf(r).findAll { it.contains('[API] ') } }
 Closure outcomes = { Map r -> logOf(r).findAll { it.startsWith('OUT ') }.collect { it.substring(4) } }
+List<String> allSteps = ['unitTests', 'dependenciesScan', 'sast', 'sonarQube', 'lowerRegionDeployment', 'regressionTests', 'smokeTests', 'performanceTests', 'dast']
 String key1 = OneViewFixtures.key(1)
 String key2 = OneViewFixtures.key(2)
 String hint1 = OneViewFixtures.hint(key1)
@@ -355,10 +356,11 @@ check('decorateStaticPullRequests() after staticAnalysis() publishes nothing a s
 Map gateOpen = custom(scripted('''    devSecOpsStepApi.monitorSources(pipelineKeys: KEYS)
     echo "OUT ${devSecOpsStepApi.releaseAllowed(pipelineKeys: KEYS, stage: 'Higher test environment deployment')}"
     echo "OUT ${devSecOpsStepApi.releaseAllowed(pipelineKeys: KEYS, stage: 'Release')}"
-    echo "OUT ${devSecOpsStepApi.releaseAllowed(pipelineKeys: KEYS, stage: 'Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities')}"'''), [name: 'releaseAllowed and its stage'])
+    echo "OUT ${devSecOpsStepApi.releaseAllowed(pipelineKeys: KEYS, stage: 'Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities')}"'''),
+        [name: 'releaseAllowed and its stage', pipeline: [optionalSteps: allSteps]])
 check('releaseAllowed(): the gate of a green run is open for both release stages; a stage that is none of the two falls back to the release stage with a [WARN] line, and the default named explicitly gets an [INFO] line',
         !gateOpen.crash && outcomes(gateOpen) == ['true', 'true', 'true']
-                && apiLines(gateOpen).drop(1) == ["[WARN] [API] releaseAllowed: stage 'Release' is not one of the two release stages - the default '${RELEASE}' is used".toString(),
+                && apiLines(gateOpen).drop(2) == ["[WARN] [API] releaseAllowed: stage 'Release' is not one of the two release stages - the default '${RELEASE}' is used".toString(),
                                                   "[INFO] [API] releaseAllowed: stage '${RELEASE}' equals the default - the parameter can be removed".toString()],
         [gateOpen.crash] + outcomes(gateOpen) + apiLines(gateOpen))
 
@@ -366,6 +368,7 @@ Map lazy = custom(scripted('    echo "OUT ${devSecOpsStepApi.unitTests(pipelineK
 check('a step called before monitorSources() prepares the run first: one [INFO] line, the Monitor stage runs with its defaults and is green, then the step runs',
         !lazy.crash && outcomes(lazy) == ['PASS'] && resultOf(lazy, MONITOR) == 'PASS'
                 && apiLines(lazy) == ['[API] configure: full pipeline of OneView, services gui,backend-api, agents [linux-agent, windows-agent]',
+                                      "[API] configure: the release gate needs these steps in this build: ${allSteps.join(', ')}".toString(),
                                       '[INFO] [API] unitTests: monitorSources has not run in this pipeline yet - it runs first, with its defaults']
                 && !callsOf(lazy).contains('checkout'),
         [lazy.crash] + outcomes(lazy) + apiLines(lazy))
@@ -382,7 +385,7 @@ Map monitorOptions = custom(scripted("    devSecOpsStepApi.monitorSources(pipeli
 check('monitorSources(): an explicit option wins (checkoutScm: true checks out), a value that is not true or false falls back to the default with [WARN], ' +
         'a value that equals the default gets [INFO], and an unknown option is named and ignored',
         !monitorOptions.crash && callsOf(monitorOptions).contains('checkout')
-                && apiLines(monitorOptions).drop(1) == ['[WARN] [API] monitorSources: copyArtifacts is not a parameter of this step and is ignored - ' +
+                && apiLines(monitorOptions).drop(2) == ['[WARN] [API] monitorSources: copyArtifacts is not a parameter of this step and is ignored - ' +
                                                                 'its parameters are pipelineKey, pipelineKeys, failPipelineIfStepFail, checkoutScm, setupJava, skipDeploymentRepo, copyArtifactsFrom',
                                                         "[WARN] [API] monitorSources: setupJava 'maybe' is not true or false - the default false is used",
                                                         '[INFO] [API] monitorSources: skipDeploymentRepo: false equals the default - the parameter can be removed'],
@@ -401,7 +404,7 @@ check('lowerRegionDeployment(): by default a VM service is deployed with UrbanCo
         'vmMode: dod gets the [INFO] line of a default, and another value falls back to dod with [WARN]',
         [dodMode, sshMode, dodExplicit, ftpMode].every { !it.crash && outcomes(it) == ['PASS'] }
                 && ucdOf(dodMode) > 0 && ucdOf(sshMode) == 0 && ucdOf(dodExplicit) == ucdOf(dodMode) && ucdOf(ftpMode) == ucdOf(dodMode)
-                && apiLines(dodMode).size() == 1 && apiLines(sshMode).size() == 1
+                && apiLines(dodMode).size() == 2 && apiLines(sshMode).size() == 2
                 && apiLines(dodExplicit).contains('[INFO] [API] lowerRegionDeployment: vmMode: dod equals the default - the parameter can be removed')
                 && apiLines(ftpMode).contains("[WARN] [API] lowerRegionDeployment: vmMode 'ftp' is not dod or ssh - the default dod is used"),
         [dodMode, sshMode, dodExplicit, ftpMode].collect { [it.crash, outcomes(it), ucdOf(it), apiLines(it).drop(1)] })
@@ -431,7 +434,7 @@ Map oneByOne = custom(scripted('''    devSecOpsStepApi.monitorSources(pipelineKe
 check('the four static steps called one by one while the stages run in parallel by default: each is green, decorateStaticPullRequests() publishes once and answers a second call with nothing to do, ' +
         'and nodeBuild() without a Node.js build of a service does nothing and returns SKIP',
         !oneByOne.crash && outcomes(oneByOne) == ['PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'SKIP']
-                && apiLines(oneByOne).drop(1) == ['[API] decorateStaticPullRequests: the static security pull request of this run is already published - nothing to do',
+                && apiLines(oneByOne).drop(2) == ['[API] decorateStaticPullRequests: the static security pull request of this run is already published - nothing to do',
                                                   '[API] nodeBuild: no service of this run needs a Node.js build - nothing to do'],
         [oneByOne.crash] + outcomes(oneByOne) + apiLines(oneByOne))
 
@@ -459,6 +462,107 @@ check('examples/CustomPipeline/Jenkinsfile runs as it is with the key of one ser
 String documentation = new File(root, 'documentation.md').getText('UTF-8')
 check('documentation.md shows examples/CustomPipeline/Jenkinsfile exactly as the file is, so the example of the chapter is the one this suite runs',
         documentation.contains("```groovy\n${exampleText}```".toString()), 'the groovy block of the chapter differs from examples/CustomPipeline/Jenkinsfile')
+
+Closure gateFile = { Map r -> ((r.j as FakeScript).jsonFiles['release-gate.json'] ?: [:]) as Map }
+Closure notRunOf = { List<String> stages -> stages.collect { "stage '${it}' was not run by this pipeline".toString() } }
+String withoutDynamic = declarative(qcParameter, [stageOf(MONITOR, 'monitorSources(pipelineKeys: KEYS)'), stageOf(BUILD, 'buildArtifacts(pipelineKeys: KEYS)'),
+                                                  stageOf('Static analysis', 'staticAnalysis(pipelineKeys: KEYS)'), stageOf(SNAPSHOT, 'nexusSnapshotDelivery(pipelineKeys: KEYS)'),
+                                                  stageOf(RD, 'lowerRegionDeployment(pipelineKeys: KEYS)'), stageOf(RELEASE, 'nexusReleaseDelivery(pipelineKeys: KEYS)'),
+                                                  stageOf(QC, 'higherEnvironmentDeployment(pipelineKeys: KEYS)')], [finishAlways])
+Map skippedTests = custom(withoutDynamic, [name: 'a full pipeline without the tests and DAST'])
+check('release gate of a pipeline of its own design: a full pipeline that never calls the tests and DAST releases nothing and does not deploy to the higher test region, ' +
+        'the gate names each stage that did not run, and configure() names the steps the gate needs',
+        !failureOf(skippedTests) && resultOf(skippedTests, RELEASE) == 'BLOCKED' && resultOf(skippedTests, QC) == 'BLOCKED'
+                && (gateFile(skippedTests).violations as List).containsAll(notRunOf([REGRESSION, SMOKE, PERFORMANCE, DAST]))
+                && !(gateFile(skippedTests).violations as List).any { String v -> [UNIT, NIQ, SAST, SONAR, RD].any { v == "stage '${it}' was not run by this pipeline".toString() } }
+                && apiLines(skippedTests).contains("[API] configure: the release gate needs these steps in this build: ${allSteps.join(', ')}".toString())
+                && (skippedTests.j as FakeScript).currentBuild.currentResult == 'UNSTABLE',
+        [failureOf(skippedTests), resultOf(skippedTests, RELEASE), resultOf(skippedTests, QC), gateFile(skippedTests).violations] + apiLines(skippedTests))
+
+Map leftOut = custom(withoutDynamic, [name: 'OneView lets the pipeline leave out the tests and DAST', pipeline: [optionalSteps: ['regressionTests', 'smokeTests', 'performanceTests', 'dast']]])
+check('release gate of a pipeline of its own design: with the tests and DAST among the steps OneView lets the pipeline leave out, the same pipeline releases and deploys to the higher test region, ' +
+        'and configure() names what it may leave out',
+        !failureOf(leftOut) && resultOf(leftOut, RELEASE) in ['PASS', 'NOT_REQUIRED'] && resultOf(leftOut, QC) in ['PASS', 'NOT_REQUIRED'] && gateFile(leftOut).allowed == true
+                && apiLines(leftOut).contains('[API] configure: the release gate needs these steps in this build: unitTests, dependenciesScan, sast, sonarQube, lowerRegionDeployment' +
+                ' - OneView lets this pipeline leave out regressionTests, smokeTests, performanceTests, dast'),
+        [failureOf(leftOut), resultOf(leftOut, RELEASE), resultOf(leftOut, QC), gateFile(leftOut)] + apiLines(leftOut))
+
+Map twoKeys = custom(withoutDynamic, [name: 'two keys, each with its own steps to leave out',
+                                      pipelines: [[optionalSteps: ['regressionTests', 'smokeTests', 'performanceTests', 'dast']], [optionalSteps: ['smokeTests', 'performanceTests', 'dast', 'nightlyTests']]]])
+check('release gate of a pipeline of its own design: with two keys a step may be left out only when the pipelines of both keys allow it, ' +
+        'and a name that is no step gets a [WARN] line and is ignored',
+        !failureOf(twoKeys) && resultOf(twoKeys, RELEASE) == 'BLOCKED' && (gateFile(twoKeys).violations as List).findAll { (it as String).endsWith('was not run by this pipeline') } == notRunOf([REGRESSION])
+                && apiLines(twoKeys).contains('[API] configure: the release gate needs these steps in this build: unitTests, dependenciesScan, sast, sonarQube, lowerRegionDeployment, regressionTests' +
+                ' - OneView lets this pipeline leave out smokeTests, performanceTests, dast')
+                && apiLines(twoKeys).contains("[WARN] [API] configure: OneView lets this pipeline leave out nightlyTests, which is no step the release gate asks for - ignored; the steps are ${allSteps.join(', ')}".toString()),
+        [failureOf(twoKeys), resultOf(twoKeys, RELEASE), gateFile(twoKeys).violations] + apiLines(twoKeys))
+
+Map securityWithoutSast = custom(declarative('', [stageOf(MONITOR, 'monitorSources(pipelineKeys: KEYS)'), stageOf(BUILD, 'buildArtifacts(pipelineKeys: KEYS)'),
+                                                  stageOf(UNIT, 'unitTests(pipelineKeys: KEYS)'), stageOf(NIQ, 'dependenciesScan(pipelineKeys: KEYS)'),
+                                                  stageOf(SONAR, 'sonarQube(pipelineKeys: KEYS)')], [finishAlways]),
+        [name: 'a security pipeline without SAST', var: 'devSecOpsSecurityPipeline', job: 'CertScanner-security-pipeline', params: [:]])
+check('release gate of a pipeline of its own design: a security pipeline that never calls SAST writes the missing stage into release-gate.json, ' +
+        'so the extended pipeline that copies it cannot release either',
+        !failureOf(securityWithoutSast) && gateFile(securityWithoutSast).allowed == false && (gateFile(securityWithoutSast).violations as List) == notRunOf([SAST]),
+        [failureOf(securityWithoutSast), gateFile(securityWithoutSast)])
+
+String qcOnly = """def KEYS = [__KEYS__]
+def run = devSecOpsStepApi.configure(pipelineKeys: KEYS)
+node('linux-agent') {
+    devSecOpsStepApi.monitorSources(pipelineKeys: KEYS)
+    echo "OUT \${devSecOpsStepApi.higherEnvironmentDeployment(pipelineKeys: KEYS__QC__).result}"
+}
+"""
+Closure qcRun = { String name, String options, Map params ->
+    custom(qcOnly.replace('__QC__', options), [name: name, params: params, pipeline: [optionalSteps: allSteps], configure: { Map p -> p.remove('backend-api') }])
+}
+Map qcTicked = qcRun('QC, DEPLOY_HIGHER_ENV ticked', '', [DEPLOY_HIGHER_ENV: true])
+Map qcUnticked = qcRun('QC, DEPLOY_HIGHER_ENV not ticked', '', [DEPLOY_HIGHER_ENV: false])
+Map qcNoParameter = qcRun('QC, no parameter', '', [:])
+Map qcForced = qcRun('QC, no parameter, deployHigherEnv true', ', deployHigherEnv: true', [:])
+Map qcRefused = qcRun('QC, ticked, deployHigherEnv false', ', deployHigherEnv: false', [DEPLOY_HIGHER_ENV: true])
+Map qcSame = qcRun('QC, ticked, deployHigherEnv true', ', deployHigherEnv: true', [DEPLOY_HIGHER_ENV: true])
+Map qcWrong = qcRun('QC, ticked, deployHigherEnv yes', ", deployHigherEnv: 'yes'", [DEPLOY_HIGHER_ENV: true])
+List<Map> qcRuns = [qcTicked, qcUnticked, qcNoParameter, qcForced, qcRefused, qcSame, qcWrong]
+Closure deployed = { Map r -> outcomes(r) == ['PASS'] || outcomes(r) == ['NOT_REQUIRED'] }
+check('higherEnvironmentDeployment(): it deploys only when DEPLOY_HIGHER_ENV of the build is ticked, or the call says deployHigherEnv: true, and the release gate is open; ' +
+        'otherwise the stage is skipped and the console says why',
+        qcRuns.every { !it.crash } && deployed(qcTicked) && deployed(qcForced) && deployed(qcSame) && deployed(qcWrong)
+                && [qcUnticked, qcNoParameter, qcRefused].every { outcomes(it) == ['SKIP'] }
+                && apiLines(qcUnticked).contains('[API] higherEnvironmentDeployment: DEPLOY_HIGHER_ENV is not ticked - nothing is deployed')
+                && apiLines(qcNoParameter).contains('[API] higherEnvironmentDeployment: the build has no parameter DEPLOY_HIGHER_ENV and the call no deployHigherEnv: true - nothing is deployed')
+                && apiLines(qcRefused).contains('[API] higherEnvironmentDeployment: deployHigherEnv is false - nothing is deployed')
+                && apiLines(qcSame).contains('[INFO] [API] higherEnvironmentDeployment: deployHigherEnv: true equals the default - the parameter can be removed')
+                && apiLines(qcWrong).contains("[WARN] [API] higherEnvironmentDeployment: deployHigherEnv 'yes' is not true or false - the default true is used"),
+        qcRuns.collect { [it.crash, outcomes(it), apiLines(it).drop(2)] })
+
+File extendedExampleFile = new File(root, 'examples/CustomExtendedPipeline/Jenkinsfile')
+String extendedExampleText = extendedExampleFile.getText('UTF-8')
+Closure extendedExampleRun = { Map spec ->
+    ScenarioRunner.runPipeline([var: 'devSecOpsExtendedPipeline', fail: false, job: 'CertScanner-custom-extended-pipeline', parallel: true, dastDisabledFor: 'backend-api',
+                                jenkinsfileText: { Map jenkinsfile -> extendedExampleText.replace("'<key from OneView>'", "'${(jenkinsfile.pipelineKeys as List)[0]}'".toString()) }] + spec, context)
+}
+List<String> extendedExampleStages = ['Sources', 'Download from Nexus', 'Deploy to the lower test region', 'DAST, regression, smoke and performance tests', 'Deploy to the higher test region']
+Map extendedExample = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile', buildNumber: 561, params: [DEPLOY_HIGHER_ENV: true]])
+check('examples/CustomExtendedPipeline/Jenkinsfile runs as it is: the lower test region deployment, then DAST, regression, smoke and performance tests at the same time, ' +
+        'then, with DEPLOY_HIGHER_ENV ticked and every stage of the security and the extended pipeline green, the higher test region deployment',
+        !failureOf(extendedExample) && extendedExampleText.count("'<key from OneView>'") == 1
+                && (extendedExample.var as FakeCpsScript).executedStages == extendedExampleStages
+                && [RD, REGRESSION, SMOKE, PERFORMANCE, DAST, QC].every { resultOf(extendedExample, it) in ['PASS', 'NOT_REQUIRED'] }
+                && logOf(extendedExample).any { it.startsWith('[PARALLEL] Dynamic analysis') }
+                && gateFile(extendedExample).allowed == true && (extendedExample.j as FakeScript).currentBuild.currentResult == 'SUCCESS',
+        [failureOf(extendedExample), (extendedExample.var as FakeCpsScript).executedStages, [RD, REGRESSION, SMOKE, PERFORMANCE, DAST, QC].collect { resultOf(extendedExample, it) }])
+Map extendedExampleUnticked = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile, not ticked', buildNumber: 562, params: [DEPLOY_HIGHER_ENV: false]])
+Map extendedExampleOrange = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile, orange security pipeline', buildNumber: 563, params: [DEPLOY_HIGHER_ENV: true],
+                                                upstreamViolations: ['gui SAST (AppScan) high 3 > 0']])
+check('examples/CustomExtendedPipeline/Jenkinsfile: without the tick the higher test region is not deployed, and with an orange security pipeline the release gate keeps it closed',
+        !failureOf(extendedExampleUnticked) && resultOf(extendedExampleUnticked, QC) == 'SKIP'
+                && apiLines(extendedExampleUnticked).contains('[API] higherEnvironmentDeployment: DEPLOY_HIGHER_ENV is not ticked - nothing is deployed')
+                && !failureOf(extendedExampleOrange) && resultOf(extendedExampleOrange, QC) == 'BLOCKED'
+                && apiLines(extendedExampleOrange).contains('[API] higherEnvironmentDeployment: the release gate is closed - nothing is deployed'),
+        [failureOf(extendedExampleUnticked), resultOf(extendedExampleUnticked, QC), failureOf(extendedExampleOrange), resultOf(extendedExampleOrange, QC)])
+check('documentation.md shows examples/CustomExtendedPipeline/Jenkinsfile exactly as the file is',
+        documentation.contains("```groovy\n${extendedExampleText}```".toString()), 'the groovy block of the chapter differs from examples/CustomExtendedPipeline/Jenkinsfile')
 
 println "\n${failures == 0 ? 'ALL STEP API SCENARIOS PASSED' : failures + ' STEP API SCENARIO CHECK(S) FAILED'}"
 System.exit(failures == 0 ? 0 : 1)

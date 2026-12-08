@@ -70,6 +70,8 @@ class PipelineState implements Serializable {
     Map projectsSastFindings   = [:]
     Map projectStageTimes      = [:]
     List upstreamGateViolations = null
+    String upstreamPipeline     = ''
+    List requiredStages         = []
 
     @NonCPS
     PipelineState fork() {
@@ -122,6 +124,8 @@ class PipelineState implements Serializable {
         branch.projectsSastFindings = projectsSastFindings
         branch.projectStageTimes = projectStageTimes
         branch.upstreamGateViolations = upstreamGateViolations
+        branch.upstreamPipeline = upstreamPipeline
+        branch.requiredStages = requiredStages
         return branch
     }
 

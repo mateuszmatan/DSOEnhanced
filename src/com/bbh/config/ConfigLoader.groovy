@@ -134,6 +134,36 @@ class ConfigLoader implements Serializable {
         return configured
     }
 
+    @NonCPS
+    static Map optionalSteps(List documents, List known) {
+        List chosen = null
+        List unknown = []
+        for (def document : (documents ?: [])) {
+            Map pipeline = (((((document ?: [:]) as Map).config ?: [:]) as Map).pipeline ?: [:]) as Map
+            def raw = pipeline.optionalSteps
+            List given = raw instanceof List ? (raw as List) : (raw == null ? [] : [raw])
+            List own = []
+            for (def item : given) {
+                String name = String.valueOf(item).trim()
+                if (known.contains(name)) {
+                    if (!own.contains(name)) own << name
+                } else if (!unknown.contains(name)) {
+                    unknown << name
+                }
+            }
+            if (chosen == null) {
+                chosen = own
+            } else {
+                List both = []
+                for (def name : chosen) {
+                    if (own.contains(name)) both << name
+                }
+                chosen = both
+            }
+        }
+        return [steps: chosen ?: [], unknown: unknown]
+    }
+
     String pipelineTypeOf(def given) {
         List raw = given instanceof List ? (given as List) : (given ? [given] : [])
         if (!raw) return ''

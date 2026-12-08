@@ -30,6 +30,7 @@ class ReleaseGate implements Serializable {
         Map coverage = BuildUtils.booleanValue(gateCfg.requireCoverage, true) ? ([:] + (state.coverage ?: [:])) : [:]
         List carried = []
         carried.addAll(upstreamViolations())
+        carried.addAll(missingStageViolations())
         carried.addAll(stageViolations())
         Map projectsCoverage = BuildUtils.booleanValue(gateCfg.requireCoverage, true) ? ((state.projectsCoverage ?: [:]) as Map) : [:]
         return decide(state.projectsVulnCounts ?: [:], state.policyLimits ?: [:], scanners, coverage, carried, projectsCoverage)
@@ -55,7 +56,10 @@ class ReleaseGate implements Serializable {
 
     private List readUpstreamViolations() {
         String file = stateFileName()
-        if (!script.fileExists(file)) return []
+        String upstream = (state.upstreamPipeline ?: '') as String
+        if (!script.fileExists(file)) {
+            return upstream ? ["the previous pipeline ${upstream} left no ${file}, so its stages are not known to be green".toString()] : []
+        }
         try {
             def parsed = script.readJSON(file: file)
             List out = []
@@ -63,8 +67,18 @@ class ReleaseGate implements Serializable {
             return out
         } catch (Exception e) {
             script.echo "[RELEASE-GATE] Could not read ${file}: ${e.message}"
-            return []
+            return upstream ? ["${file} of the previous pipeline ${upstream} could not be read, so its stages are not known to be green".toString()] : []
         }
+    }
+
+    List missingStageViolations() {
+        List out = []
+        Map results = (state.stageResults ?: [:]) as Map
+        for (def stage : (state.requiredStages ?: [])) {
+            String name = stage as String
+            if (!results.containsKey(name)) out << "stage '${name}' was not run by this pipeline".toString()
+        }
+        return out
     }
 
     List stageViolations() {

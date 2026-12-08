@@ -674,6 +674,9 @@ def publishDastPullRequest()                    { _setup(); (_kit().securityPr a
 
 def releaseAllowed(String stageName) { _setup(); return new ReleaseGate(this, _state).allowed(stageName) }
 def publishReleaseGate()             { _setup(); new ReleaseGate(this, _state).publish() }
+def upstreamPipeline(String job)     { _setup(); _state.upstreamPipeline = (job ?: '') as String }
+def requireStages(List stages)       { _setup(); _state.requiredStages = (stages ?: []) as List }
+def optionalSteps(List known)        { _setup(); return ConfigLoader.optionalSteps(_state.oneViewDocuments ?: [], known ?: []) }
 
 def nodeBuildRequired() {
     _setup()

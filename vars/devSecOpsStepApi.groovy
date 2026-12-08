@@ -28,6 +28,7 @@ def configure(Map args = [:]) {
     devSecOpsApi.configure(registered, config)
     Map pipeline = devSecOpsApi.pipelineConfig()
     echo "[API] configure: ${registered} pipeline of OneView, services ${pipeline.projectNames}, agents ${pipeline.agentNames}"
+    _requireSteps(registered)
     return [type: registered, projectNames: pipeline.projectNames, agentNames: pipeline.agentNames, securityPipeline: pipeline.securityPipeline]
 }
 
@@ -183,8 +184,16 @@ def nexusReleaseDelivery(Map args = [:]) {
 
 def higherEnvironmentDeployment(Map args = [:]) {
     String stage = 'Higher test environment deployment'
-    return _step('higherEnvironmentDeployment', [stage], [], args) { Map options ->
-        if (devSecOpsApi.releaseAllowed(stage)) {
+    return _step('higherEnvironmentDeployment', [stage], ['deployHigherEnv'], args) { Map options ->
+        def parameter = params.DEPLOY_HIGHER_ENV
+        boolean ticked = parameter != null && (parameter as String).trim().toLowerCase() == 'true'
+        boolean chosen = _flag('higherEnvironmentDeployment', options, 'deployHigherEnv', ticked)
+        if (!chosen) {
+            String given = options.deployHigherEnv == null ? '' : (options.deployHigherEnv as String).trim().toLowerCase()
+            String why = given == 'false' ? 'deployHigherEnv is false' :
+                    (parameter == null ? 'the build has no parameter DEPLOY_HIGHER_ENV and the call no deployHigherEnv: true' : 'DEPLOY_HIGHER_ENV is not ticked')
+            echo "[API] higherEnvironmentDeployment: ${why} - nothing is deployed"
+        } else if (devSecOpsApi.releaseAllowed(stage)) {
             devSecOpsSteps.higherEnvironmentDeployment(devSecOpsApi)
         } else {
             echo "[API] higherEnvironmentDeployment: the release gate is closed - nothing is deployed"
@@ -241,6 +250,43 @@ def finish(Map args = [:]) {
     devSecOpsApi.finishPipeline(finishOptions)
     if (refused != null) throw refused
     return [step: 'finish', result: 'PASS', stages: [:]]
+}
+
+private void _requireSteps(String type) {
+    Map stageOf = [unitTests            : 'Unit tests',
+                   dependenciesScan     : 'Dependencies scan (Nexus IQ)',
+                   sast                 : 'SAST - Static Application Security Tests - HCL AppScan',
+                   sonarQube            : 'SCA (SonarQube)',
+                   lowerRegionDeployment: 'Lower test region deployment',
+                   regressionTests      : 'Regression tests (>60% user stories coverage)',
+                   smokeTests           : 'Smoke tests',
+                   performanceTests     : 'Performance tests',
+                   dast                 : 'DAST - Dynamic Application Security Tests - HCL AppScan']
+    List staticSteps = ['unitTests', 'dependenciesScan', 'sast', 'sonarQube']
+    List extendedSteps = ['lowerRegionDeployment', 'regressionTests', 'smokeTests', 'performanceTests', 'dast']
+    Map byType = [full: staticSteps + extendedSteps, security: staticSteps, extended: extendedSteps, sast: ['sast'], nexusiq: ['dependenciesScan']]
+    List known = []
+    known.addAll(stageOf.keySet())
+    Map optional = devSecOpsApi.optionalSteps(known)
+    List required = []
+    List left = []
+    List stages = []
+    for (def step : ((byType[type] ?: []) as List)) {
+        if ((optional.steps as List).contains(step)) {
+            left << step
+        } else {
+            required << step
+            stages << stageOf[step]
+        }
+    }
+    devSecOpsApi.requireStages(stages)
+    List unknown = optional.unknown as List
+    if (unknown) {
+        echo "[WARN] [API] configure: OneView lets this pipeline leave out ${unknown.join(', ')}, which ${unknown.size() == 1 ? 'is no step' : 'are no steps'} the release gate asks for - ignored; " +
+                "the steps are ${known.join(', ')}"
+    }
+    String leftOut = left ? " - OneView lets this pipeline leave out ${left.join(', ')}" : ''
+    echo "[API] configure: the release gate needs these steps in this build: ${required ? required.join(', ') : 'none'}${leftOut}"
 }
 
 private void _configured(String step) {

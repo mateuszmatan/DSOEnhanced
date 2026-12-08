@@ -803,6 +803,41 @@ check('extended pipeline, Nexus download without build.tag: the stage fails with
                 && resultOf(pullWithoutTag, PULL) == 'FAIL',
         [resultOf(pullWithoutTag, PULL)] + (pullWithoutTag.j as FakeScript).log.findAll { it.contains('[NEXUS]') })
 
+Closure extendedRun = { Map spec ->
+    runPipeline([var: 'devSecOpsExtendedPipeline', fail: false, parallel: true, job: 'CertScanner-extended-pipeline', params: [DEPLOY_HIGHER_ENV: true], dastDisabledFor: 'backend-api'] + spec)
+}
+Closure gateOf = { Map r -> (((r.j as FakeScript).jsonFiles['release-gate.json'] ?: [:]) as Map) }
+Closure gateLog = { Map r -> (r.j as FakeScript).log.findAll { it.contains('[RELEASE-GATE]') } }
+Map extendedInOrder = extendedRun([name: 'extended pipeline, the order of its steps', buildNumber: 124])
+FakeCpsScript inOrderVar = extendedInOrder.var as FakeCpsScript
+check('extended pipeline, the order of its steps: the lower test region deployment first, then DAST, regression, smoke and performance tests at the same time, ' +
+        'then the release and, with DEPLOY_HIGHER_ENV ticked and every stage of the security and the extended pipeline green, the higher test region deployment',
+        !extendedInOrder.crash && inOrderVar.executedStages == [MONITOR, PULL, RD, DYNAMIC, RELEASE, QC]
+                && [REGRESSION, SMOKE, PERFORMANCE, DAST].every { resultOf(extendedInOrder, it) in ['PASS', 'NOT_REQUIRED'] }
+                && (extendedInOrder.j as FakeScript).log.any { it.startsWith('[PARALLEL] Dynamic analysis') }
+                && resultOf(extendedInOrder, QC) == 'PASS' && gateOf(extendedInOrder).allowed == true,
+        [extendedInOrder.crash, inOrderVar.executedStages, [REGRESSION, SMOKE, PERFORMANCE, DAST, QC].collect { resultOf(extendedInOrder, it) }])
+Map notTicked = extendedRun([name: 'extended pipeline, DEPLOY_HIGHER_ENV not ticked', buildNumber: 125, params: [DEPLOY_HIGHER_ENV: false]])
+check('extended pipeline, DEPLOY_HIGHER_ENV not ticked: a green run releases the artifact but does not deploy to the higher test region',
+        !notTicked.crash && (notTicked.var as FakeCpsScript).executedStages == [MONITOR, PULL, RD, DYNAMIC, RELEASE]
+                && (notTicked.j as FakeScript).currentBuild.currentResult == 'SUCCESS',
+        [notTicked.crash, (notTicked.var as FakeCpsScript).executedStages])
+String missingGate = "the previous pipeline ${securityJob} left no release-gate.json, so its stages are not known to be green".toString()
+Map gateMissing = extendedRun([name: 'extended pipeline, security build without release-gate.json', buildNumber: 126, upstreamWithout: ['release-gate.json']])
+check('extended pipeline, security build without release-gate.json: the static part is not known to be green, so the release gate blocks the release and the higher test region deployment, ' +
+        'names the reason and the build is unstable',
+        !gateMissing.crash && (gateMissing.var as FakeCpsScript).executedStages == [MONITOR, PULL, RD, DYNAMIC]
+                && gateOf(gateMissing).allowed == false && (gateOf(gateMissing).violations as List) == [missingGate, "stage '${RELEASE}' is BLOCKED".toString(), "stage '${QC}' is BLOCKED".toString()]
+                && gateLog(gateMissing).contains("[RELEASE-GATE] Nexus release and QC deployment blocked: ${missingGate}".toString())
+                && (gateMissing.j as FakeScript).currentBuild.currentResult == 'UNSTABLE',
+        [gateMissing.crash, (gateMissing.var as FakeCpsScript).executedStages, gateOf(gateMissing)] + gateLog(gateMissing))
+String unreadableGate = "release-gate.json of the previous pipeline ${securityJob} could not be read, so its stages are not known to be green".toString()
+Map gateBroken = extendedRun([name: 'extended pipeline, security build with an unreadable release-gate.json', buildNumber: 127, upstreamFiles: ['release-gate.json': '{not json']])
+check('extended pipeline, security build with an unreadable release-gate.json: the release gate blocks the release and the higher test region deployment in the same way',
+        !gateBroken.crash && (gateBroken.var as FakeCpsScript).executedStages == [MONITOR, PULL, RD, DYNAMIC]
+                && gateOf(gateBroken).allowed == false && (gateOf(gateBroken).violations as List) == [unreadableGate, "stage '${RELEASE}' is BLOCKED".toString(), "stage '${QC}' is BLOCKED".toString()],
+        [gateBroken.crash, (gateBroken.var as FakeCpsScript).executedStages, gateOf(gateBroken)] + gateLog(gateBroken))
+
 Closure nodeOf = { Map p, String project -> (((p[project] as Map).build ?: [:]) as Map) }
 Closure firstCall = { FakeScript j, String prefix -> j.calls.findIndexOf { it.startsWith(prefix) } }
 String registry = 'https://tools.bbh.com/nexus/repository/npm-group/'

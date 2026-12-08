@@ -9,6 +9,7 @@ def monitorSources(def api, Map options = [:]) {
         String upstream = (options.copyArtifactsFrom ?: '') as String
         if (upstream) {
             copyArtifacts(projectName: upstream, filter: 'pipeline-config.yaml,release-gate.json,build.tag,nexus-delivery.json', selector: lastSuccessful())
+            api.upstreamPipeline(upstream)
         }
         api.initialize()
         api.checkoutAdditionalRepositories()
