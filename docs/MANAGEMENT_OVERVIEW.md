@@ -1,6 +1,6 @@
 # DevSecOps at BBH: overview for senior management
 
-Status of 2026-11-20, names as of 2026-11-22, the three areas, the release delivery and the continuous integration as of 2026-11-23. Prepared by the DevSecOps team, ITSS COE.
+Status of 2026-11-20, names as of 2026-11-22, the three areas, the release delivery and the continuous integration as of 2026-11-23, the corrections made at BBH and the pipelines of a team's own design as of 2026-12-08. Prepared by the DevSecOps team, ITSS COE.
 
 ## 1. What it is, in one paragraph
 
@@ -75,6 +75,8 @@ Delivered in the last iteration:
 Since then, on 2026-11-22: the portal is ITSS COE OneView (short: OneView), and both versions of the library name it so in their documents, logs and examples. Jenkins tells the library where OneView is with one variable, `ONEVIEW_URL`; the former variable `DSO_PORTAL_URL` and every existing `Jenkinsfile` and configuration file keep working without a change. A build whose `Jenkinsfile` holds a pipeline key now sends its report to OneView without a further setting, so OneView shows the report of the build on the page of each of its pipelines.
 
 On 2026-11-23: once a release repository is set, in the library defaults or in OneView, the release stage publishes the files that passed the release gate as the release, for Maven, Gradle, npm and pip projects, checked by their SHA-256 and never replaced, and the full pipeline pushes the package of a .NET project to its release feed once one is set; the counts of the open-source check reach the security dashboards; and each of the three sources has a continuous integration build that runs its tests on every change.
+
+On 2026-12-08: the corrections that BBH made while its projects ran the pipelines are part of both versions of the library, so the version with the portal can replace the copy of BBH without losing one of them. A team whose delivery does not fit the five standard pipelines can now build a pipeline of its own design from the steps of the library: every step checks the pipeline key of the team in OneView before it runs, and the team chooses for each step whether a result that is not green stops the build.
 
 How it was verified: the three sources were reviewed against each other on 2026-11-20. The library is covered by an automated suite of more than 1,800 checks in the version without portal and more than 1,900 in the version with portal, which run the real pipeline code against simulated Jenkins, Nexus, AppScan, SonarQube, OpenShift and UrbanCode, and the real Liquibase command line. The portal is covered by its backend unit and regression tests and more than 850 front-end tests. All pass.
 
