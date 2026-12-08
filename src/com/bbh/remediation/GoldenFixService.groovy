@@ -263,7 +263,7 @@ class GoldenFixService implements DependencyRemediation {
             }
             script.echo "[GOLDENFIX] Pre-check build ${attempt} of ${maxAttempts} for ${GoldenFixPullRequestView.describeVersions(applied.effective as List<Map>)}"
             Map verdict = verifier.verify(dir, applied.files as List<String>,
-                    verifyCfg + [catalogConsumers: applied.consumers, lockFiles: applied.locks, node: state.cfg?.build?.node])
+                    verifyCfg + [catalogConsumers: applied.consumers, lockFiles: applied.locks, node: state.cfg?.build?.node, build: state.cfg?.build])
             log = verdict.log as String
             if (verdict.ok && verdict.skipped) {
                 return [applied: applied, verified: null, dropped: dropped, reason: log, log: log]

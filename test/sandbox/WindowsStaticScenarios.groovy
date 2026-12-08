@@ -130,7 +130,7 @@ check('Windows agent, by default: the static analysis runs in parallel as on Lin
                 && prepared.size() == 2 && prepared.every { it > copyEnvAt && it < removeAt }
                 && queued.size() == 4 && queued.every { it > copyEnvAt && it < removeAt }
                 && defaultCalls.count { it.startsWith("powershell [${removeLabel}] ".toString()) } == 1
-                && defaultCalls.findAll { it.contains('/api/v4/FileUpload') }.every { it.contains("fileToUpload=@${COPY}/certscanner-".toString()) }
+                && defaultCalls.findAll { it.contains('/api/v4/FileUpload') }.every { it.contains("uploadedFile=@${COPY}/certscanner-".toString()) }
                 && defaultCalls.count { it.contains('/api/v4/FileUpload') } == 2
                 && !defaultCalls.any { it.startsWith("sh [${copyLabel}]".toString()) || it.contains('tar -C "$WORKSPACE"') || it.contains('dso-sast-workspace') }
                 && !defaultCalls.any { it.contains('build-server shutdown') }

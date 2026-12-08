@@ -7,6 +7,7 @@ import com.cloudbees.groovy.cps.NonCPS
 class ManifestBuildVerifier implements BuildVerifier {
 
     private final def             script
+    private String mvnPath = ''
     private final NodeBuildRunner nodeRunner
 
     ManifestBuildVerifier(def script, NodeBuildRunner nodeRunner = null) {
@@ -15,6 +16,7 @@ class ManifestBuildVerifier implements BuildVerifier {
     }
 
     Map verify(String dir, List<String> changedFiles, Map cfg) {
+        this.mvnPath = (cfg?.build?.maven?.mvnPath ?: '') as String
         Map consumers = (cfg?.catalogConsumers ?: [:]) as Map
         List<String> missing = unverified(changedFiles, consumers)
         for (String file : missing) script.echo "GoldenFix: no build found for ${file} - not verified"
@@ -186,8 +188,10 @@ Write-Output "DEVSECOPS_EXIT=\$LASTEXITCODE"
     @NonCPS
     String defaultCommand(String kind, String name) {
         String quoted = BuildUtils.escapeForSingleQuotes(name)
-        if (kind == 'maven') return 'mvn -B -q test'
-        if (kind == 'gradle') return 'if [ -x ./gradlew ]; then ./gradlew --no-daemon --console=plain test; else gradle --no-daemon --console=plain test; fi'
+        if (kind == 'maven') {
+            return this.mvnPath ? "'${this.mvnPath}/bin/mvn' -B -q test".toString() : 'mvn -B -q test'
+        }
+        if (kind == 'gradle') return 'if [ -f ./gradlew ]; then sh ./gradlew --no-daemon --console=plain test; else gradle --no-daemon --console=plain test; fi'
         if (kind == 'npm') {
             return '{ [ -f package-lock.json ] && npm ci --ignore-scripts || npm install --ignore-scripts; } || exit $?\n' +
                     'if node -e "const t = (require(\'./package.json\').scripts || {}).test || \'\'; process.exit(t && !/no test specified/.test(t) ? 0 : 1)"; then CI=true npm test; fi'

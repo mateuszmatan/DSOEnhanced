@@ -50,10 +50,13 @@ class BuildService implements Serializable {
                 if (!runner.ifExist()) {
                     script.error "[BUILD] Build tool is NOT installed on an agent"
                 }
-                runner.run()
-                if (hasLiquibaseStep(state.cfg.build?.liquibase)) {
-                    script.echo "[BUILD] Running additional Liquibase step for multi-module project"
-                    runLiquibaseBuild()
+
+                withNodeEnvironment {
+                    runner.run()
+                    if (hasLiquibaseStep(state.cfg.build?.liquibase)) {
+                        script.echo "[BUILD] Running additional Liquibase step for multi-module project"
+                        runLiquibaseBuild()
+                    }
                 }
                 break
             case 'flutter':
@@ -96,6 +99,70 @@ class BuildService implements Serializable {
         }
     }
 
+    private void withNodeEnvironment(Closure body) {
+        Map nodeCfg = (state.cfg.build?.node ?: [:]) as Map
+        if (!(nodeCfg.enabled as boolean)) {
+            body.call()
+            return
+        }
+
+        String nodeHome
+
+        if (nodeCfg.nodePath?.toString()?.trim()) {
+            nodeHome = nodeCfg.nodePath.toString().trim()
+            script.echo "[NODE] Using Node.js from nodePath: ${nodeHome}"
+        } else if (nodeCfg.installationName?.toString()?.trim()) {
+            String installationName = nodeCfg.installationName.toString().trim()
+            nodeHome = script.tool(name: installationName)
+            script.echo "[NODE] Using Jenkins Node.js installation: ${installationName}"
+        }
+
+        List<String> environment = []
+
+        if (nodeHome) {
+            environment.add("NODE_HOME=${nodeHome}")
+
+            String nodeBin = os.isWindows()
+                    ? nodeHome
+                    : "${nodeHome}/bin"
+
+            environment.add("PATH+NODE=${nodeBin}")
+        } else {
+            script.echo "[NODE] nodePath and installationName are empty. Using Node.js available in agent PATH."
+        }
+
+        Map customEnv = (nodeCfg.env ?: [:]) as Map
+        customEnv.each { key, value ->
+            environment.add("${key}=${value}")
+        }
+
+        if (nodeCfg.registry?.toString()?.trim()) {
+            environment.add(
+                    "npm_config_registry=${nodeCfg.registry.toString().trim()}"
+            )
+        }
+
+        int timeoutMin = (nodeCfg.timeoutMin ?: 30) as int
+
+        script.timeout(time: timeoutMin, unit: 'MINUTES') {
+            script.withEnv(environment) {
+                script.echo '[NODE] Verifying Node.js environment'
+
+                if (os.isWindows()) {
+                    script.bat 'node -v && npm -v'
+                } else {
+                    script.sh '''
+                    set -e
+                    node -v
+                    npm -v
+                '''
+                }
+
+                body.call()
+            }
+        }
+    }
+
     void unitTests() {
         def tool = setupBuildTool()
         script.echo "[TEST] Tool: ${tool}"
@@ -131,10 +198,20 @@ class BuildService implements Serializable {
                         script.error "[TEST] Build tool is NOT installed on an agent"
                     }
                     try {
-                        runner.run()
+                        withNodeEnvironment {
+                            runner.run()
+                        }
                     } catch (Exception e) {
                         if (e.getClass().getName().endsWith('FlowInterruptedException')) throw e
-                        policy.warn('Unit tests', "Unit tests failed (${e.message ?: e.getClass().getSimpleName()}), coverage is checked on the reports that were produced.")
+
+                        def reason = e.message ?: e.getClass().getSimpleName()
+
+                        if (state.cfg.tests?.unitTests?.failPipelineOnTestFailure) {
+                            policy.warn('Unit tests', "Unit tests failed (${reason}), pipeline was stopped")
+                            script.error "[TEST] Unit tests failed (${reason})"
+                        } else {
+                            policy.warn('Unit tests', "Unit tests failed (${reason}), coverage is checked on the reports that were produced.")
+                        }
                     }
                     collectJunitCountsIfPresent(runnerTool)
                 } else {

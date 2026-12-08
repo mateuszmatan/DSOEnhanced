@@ -146,35 +146,58 @@ class PolicyEngine implements Serializable {
         }
         String stageName = scannerStageName('sca')
         String reportFile = reportFileName('sca')
+
         Map counts = (state.vulnCounts.sca ?: [critical: 0, high: 0, medium: 0, low: 0]) as Map
+
         state.recordVulns('sca', counts)
+
         List problems = []
         List violations = countViolations(counts, (state.policyLimits.sca ?: [:]) as Map)
+
         if (violations) problems << "SonarQube vulnerabilities above the policy: ${violations.join(', ')}".toString()
-        def required = state.cfgDefaults.tools?.sonar?.qualityGate?.waitForQualityGate
-        required = (required == null) ? true : required
+
+        def required = state.cfg.tools?.sonar?.qualityGate?.waitForQualityGate
+        required = (required == null) ? state.cfgDefaults.tools.sonar.qualityGate.waitForQualityGate : required
+
         if (required) {
-            def timeoutMinutes = state.cfgDefaults.tools?.sonar?.qualityGate?.timeoutMinutes ?: 5
+            def timeoutMinutes = state.cfg.tools?.sonar?.qualityGate?.timeoutMinutes ?: state.cfgDefaults.tools.sonar.qualityGate.timeoutMinutes
+
             String status = 'UNKNOWN'
+
             try {
+                script.echo "[POLICY] Waiting up to ${timeoutMinutes} minutes for SonarQube Quality Gate"
                 script.timeout(time: timeoutMinutes, unit: 'MINUTES') {
-                    status = script.waitForQualityGate()?.status ?: 'UNKNOWN'
+                    def qualityGate = script.waitForQualityGate()
+                    script.echo "[POLICY] SonarQube Quality Gate response: ${qualityGate}"
+                    status = qualityGate?.status ?: 'UNKNOWN'
                 }
             } catch (Exception e) {
-                status = 'TIMEOUT'
-                script.echo "[POLICY] SonarQube quality gate could not be read: ${e.message}"
+                if (e.getClass().getName().endsWith('FlowInterruptedException')) {
+                    status = 'TIMEOUT'
+                    script.echo "[POLICY] SonarQube Quality Gate timeout"
+                    script.echo "[POLICY] Exception: ${e.getClass().getName()}: ${e.message ?: '<empty>'}"
+                } else {
+                    status = 'ERROR'
+                    script.echo "[POLICY] SonarQube Quality Gate could not be read"
+                    script.echo "[POLICY] Exception: ${e.getClass().getName()}: ${e.message ?: '<empty>'}"
+                    script.echo "[POLICY] Details: ${e.toString()}"
+                }
             }
+
             script.echo "[POLICY] SonarQube quality gate status: ${status}"
             state.sonarResults['qualityGate'] = status
+
             if (status != 'OK') problems << "SonarQube quality gate is ${status}".toString()
         } else {
             script.echo "[POLICY] SonarQube quality gate not required."
         }
+
         String result = problems ? 'WARN' : 'PASS'
         state.sonarResults['status'] = result
         state.policyStatus['sonar'] = result
         state.recordSonar(result)
         state.recordScan('sonar', result, reportFile)
+
         if (problems) warn(stageName, "${problems.join('; ')}.")
     }
 

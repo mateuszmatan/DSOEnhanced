@@ -111,6 +111,11 @@ private Map _kit() {
     return kit ?: _main
 }
 
+def validateConfig(String variant, Map config) {
+    _setup()
+    _config.validate(variant ?: 'full', config ?: [:])
+}
+
 def configure(String variant, Map config) {
     _setup()
     _variant = variant ?: 'full'
@@ -132,8 +137,8 @@ private HtmlReportService reportService() {
 
 private void applyToolEnvironment() {
     Map oneView = (_state.platform?.environment ?: [:]) as Map
-    env.SA_LINUX_URL       = env.SA_LINUX_URL       ?: (oneView.SA_LINUX_URL       ?: 'https://tools.bbh.com/nexus/repository/releases/com/bbh/appscan/SAClientUtil/8.0.1646_Linux/SAClientUtil-8.0.1646_Linux-SAClientUtil_8.0.1646_Linux.zip') as String
-    env.SA_WIN_URL         = env.SA_WIN_URL         ?: (oneView.SA_WIN_URL         ?: 'https://tools.bbh.com/nexus/repository/releases/com/bbh/appscan/SAClientUtil/8.0.1646_Win/SAClientUtil-8.0.1646_Win-SAClientUtil_8.0.1646_Win.zip') as String
+    env.SA_LINUX_URL       = env.SA_LINUX_URL       ?: (oneView.SA_LINUX_URL       ?: 'https://tools.bbh.com/nexus/repository/releases/com/bbh/appscan/SAClientUtil/%098.0.1744_Linux/SAClientUtil-%098.0.1744_Linux.zip') as String
+    env.SA_WIN_URL         = env.SA_WIN_URL         ?: (oneView.SA_WIN_URL         ?: 'https://tools.bbh.com/nexus/repository/releases/com/bbh/appscan/SAClientUtil/8.0.1744_Win/SAClientUtil-8.0.1744_Win.zip') as String
     env.PROXY_HOST         = env.PROXY_HOST         ?: (oneView.PROXY_HOST         ?: 'tstproxy.bbh.com') as String
     env.PROXY_PORT         = env.PROXY_PORT         ?: (oneView.PROXY_PORT         ?: '9090') as String
     env.PROXY_USER         = env.PROXY_USER         ?: (oneView.PROXY_USER         ?: 'PROXY_ASOCJenk') as String

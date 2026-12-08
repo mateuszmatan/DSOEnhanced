@@ -25,6 +25,21 @@ class ConfigLoader implements Serializable {
         this.autoResolver     = new RepoStackAutoResolver(script)
     }
 
+    void validate(String variant, Map jenkinsfile) {
+        this.variant = variant
+        Map entryPoints = [full: 'devSecOpsPipeline', security: 'devSecOpsSecurityPipeline', extended: 'devSecOpsExtendedPipeline',
+                           sast: 'devSecOpsSASTScanningPipeline', nexusiq: 'devSecOpsNexusIqGoldenFixPipeline']
+        def given = jenkinsfile.pipelineKeys ?: jenkinsfile.pipelineKey
+        List keys = given instanceof List ? (given as List) : (given ? [given] : [])
+        if (keys) {
+            reader.normalised(keys)
+            return
+        }
+        if (!jenkinsfile.containsKey('pipelineKey') && !jenkinsfile.containsKey('pipelineKeys') && !keyRequired()) {
+            requireAgentNames(jenkinsfile, (entryPoints[variant] ?: 'devSecOpsPipeline') as String)
+        }
+    }
+
     Map load(String variant, Map jenkinsfile) {
         this.variant = variant
         repository = [:]
@@ -81,7 +96,7 @@ class ConfigLoader implements Serializable {
         return ((script.env.DSO_REQUIRE_PIPELINE_KEY ?: '') as String).trim().toLowerCase() == 'true'
     }
 
-    private Map loadRepository(Map jenkinsfile, String call) {
+    private void requireAgentNames(Map jenkinsfile, String call) {
         if (!jenkinsfile.agentNames) {
             String security = variant == 'extended' ? ", securityPipeline: '<security job>'" : ''
             script.error "[ONEVIEW] No pipeline key and no agentNames: OneView issues one key per service on the product page. " +
@@ -90,9 +105,15 @@ class ConfigLoader implements Serializable {
                     "Without a key, write ${call}(projectNames: '<services of this repository>', agentNames: ['<agent label>']${security}) " +
                     "and commit ${repositoryReader.names()} at the root of the repository"
         }
+    }
+
+    private Map loadRepository(Map jenkinsfile, String call) {
+        requireAgentNames(jenkinsfile, call)
         def names = jenkinsfile.projectNames
         if (names) script.env.PROJECT_NAMES = (names instanceof List ? (names as List).join(',') : names) as String
-        if (jenkinsfile.securityPipeline) script.env.Security_Pipeline = jenkinsfile.securityPipeline as String
+        if (jenkinsfile.securityPipeline) {
+            script.env.Security_Pipeline = jenkinsfile.securityPipeline as String
+        }
         repository.securityPipeline = variant == 'extended' ? (jenkinsfile.securityPipeline ?: '') as String : ''
         state.configFile = repositoryReader.names()
         return [agentNames: jenkinsfile.agentNames, securityPipeline: jenkinsfile.securityPipeline]

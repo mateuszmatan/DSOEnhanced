@@ -16,7 +16,7 @@ class AppScanEnvironmentAdapter implements Serializable {
     }
 
     void fetchProxyPassword() {
-        String oisHost = (state.platform?.oisHost ?: 'oisapi.bbh.com') as String
+        String oisHost = (state.platform?.oisHost ?: 'qcoisapi.bbh.com') as String
         if (!(oisHost ==~ /[A-Za-z0-9.-]+/)) script.error "[APPSCAN] platform.oisHost '${oisHost}' of OneView is not a host name"
         if (os.isWindows()) {
             script.powershell('''
@@ -59,9 +59,6 @@ class AppScanEnvironmentAdapter implements Serializable {
                     [Convert]::FromBase64String($base64)
                 )
                  
-                Write-Host "Decoded P12 file created:"
-                Write-Host $p12File
-             
                 foreach ($file in @(
                     $thumbprintFile,
                     $certificateFile,
@@ -102,13 +99,13 @@ class AppScanEnvironmentAdapter implements Serializable {
                  
                 Write-Host "Certificate imported successfully"
              
-                $apiKey = "9hV0qzEV9kou36xWP+TtBA6OWUKFuaq6J1jNgQ05Bjw="
+                $apiKey = "FynfHBUVIFx16NED4xxxXr6WnG5gSTaxM57Sr6eV+gM="
              
                 $proxyPass = Get-SafeguardA2aPassword `
                     -Insecure `
                     -Thumbprint $thumbprint `
                     -ApiKey $apiKey `
-                    -Appliance "oisapi.bbh.com"
+                    -Appliance "qcoisapi.bbh.com"
                     
                 if (-not $proxyPass) { Write-Error "[ERROR] Failed to retrieve proxy password."; exit 1 }
                 
@@ -117,23 +114,25 @@ class AppScanEnvironmentAdapter implements Serializable {
                 \$utf8WithoutBom = New-Object System.Text.UTF8Encoding(\$false)
                 [IO.File]::WriteAllText("$env:APPSCAN_LOG_DIR\\proxy.pass", \$proxyPass, \$utf8WithoutBom)    
                     
-            '''.replace('oisapi.bbh.com', oisHost))
+            '''.replace('qcoisapi.bbh.com', oisHost))
 
         } else {
             script.sh('''#!/usr/bin/env bash
 set -euo pipefail; set -x
 mkdir -p "$APPSCAN_LOG_DIR"
 chmod +x DevSecOpsJenkinsLibrary/get-a2a-password.sh 2>/dev/null || true
+set +x
 PROXY_PASS="$(cat DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.keypsw | DevSecOpsJenkinsLibrary/get-a2a-password.sh \
-    -a oisapi.bbh.com \
+    -a qcoisapi.bbh.com \
     -c DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.cert.pem \
     -k DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.key.pem \
-    -A "9hV0qzEV9kou36xWP+TtBA6OWUKFuaq6J1jNgQ05Bjw=" \
+    -A "FynfHBUVIFx16NED4xxxXr6WnG5gSTaxM57Sr6eV+gM=" \
     -p)"
 if [[ "$PROXY_PASS" == *"error"* ]]; then echo "[ERROR] Failed to retrieve proxy password."; exit 1; fi
 printf '%s' "$PROXY_PASS" > "$APPSCAN_LOG_DIR/proxy.pass"
 chmod 600 "$APPSCAN_LOG_DIR/proxy.pass"
-'''.replace('oisapi.bbh.com', oisHost))
+set -x
+'''.replace('qcoisapi.bbh.com', oisHost))
         }
     }
 
@@ -161,7 +160,7 @@ if (-not \$appscanCmd) { Write-Error "[ERROR] appscan.bat not found after extrac
 set -euo pipefail; set -x
 mkdir -p "$APPSCAN_TOOLS_DIR" "$APPSCAN_LOG_DIR" "$APPSCAN_HOME_DIR" "$APPSCAN_BIN_DIR"
 rm -f "$APPSCAN_TOOLS_DIR/sa.zip" || true
-curl -fsSL "$SA_LINUX_URL" -o "$APPSCAN_TOOLS_DIR/sa.zip"
+curl -k -fsSL "$SA_LINUX_URL" -o "$APPSCAN_TOOLS_DIR/sa.zip"
 if [ ! -s "$APPSCAN_TOOLS_DIR/sa.zip" ]; then echo "[ERROR] SAClientUtil archive missing or empty"; exit 1; fi
 unzip -oq "$APPSCAN_TOOLS_DIR/sa.zip" -d "$APPSCAN_TOOLS_DIR"
 APPSCAN_CMD="$(find "$APPSCAN_TOOLS_DIR" -type f -name appscan.sh | head -n 1)"

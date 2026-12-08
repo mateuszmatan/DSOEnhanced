@@ -33,7 +33,7 @@ String irxEnv = 'withEnv [APPSCAN_CMD_RUNTIME=/ws/bin/appscan.sh, APPSCAN_SOURCE
         '-Djava.net.useSystemProxies=false -Dhttp.auth.preference=Basic -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=]'
 Closure view = { String call ->
     if (call == irxEnv) return 'ENV'
-    if (call.contains(' prepare -s thorough ')) return call.startsWith('powershell ') ? 'POWERSHELL IRX' : 'IRX'
+    if ((call.contains(' prepare -s thorough ') || call.contains(' prepare -X -s thorough '))) return call.startsWith('powershell ') ? 'POWERSHELL IRX' : 'IRX'
     String text = call.replaceAll(/\s+/, ' ').trim()
     if (text.startsWith('sh [DB: ')) return text.substring(0, text.indexOf('] ') + 1)
     return text.replace(' #!/usr/bin/env bash set -euo pipefail ', ' ')
@@ -63,7 +63,7 @@ Closure generateIrx = { String name, Map cfg, boolean unix ->
         error = SandboxHarness.rejectionOf(t) ?: (t.message ?: t.toString())
     }
     List<String> calls = sc.calls.findAll { !it.startsWith('sh uname ') }.collect { view(it as String) }
-    return [error: error, calls: calls, log: sc.log, irx: sc.calls.find { it.contains(' prepare -s thorough ') }]
+    return [error: error, calls: calls, log: sc.log, irx: sc.calls.find { it.contains(' prepare -s thorough ') || it.contains(' prepare -X -s thorough ') }]
 }
 Closure linux = { String name, Map cfg -> generateIrx(name, cfg, true) }
 Closure differences = { List<List> cases ->
@@ -244,7 +244,7 @@ Closure pipeline = { Map spec ->
     r.executed = (r.var as FakeCpsScript).executedStages
     r.failed = (r.var as FakeCpsScript).stageFailures
     r.sources = j.log.findAll { (it as String).startsWith('[SAST] ') && (it as String).contains(' - the scan has no compile step, the IRX is prepared from the sources') }
-    r.node = j.log.findAll { (it as String).startsWith('[NODE] ') }
+    r.node = j.log.findAll { String line = it as String; line.startsWith('[NODE] ') && !line.startsWith('[NODE] Using ') && !line.startsWith('[NODE] Verifying ') && !line.startsWith('[NODE] nodePath and ') }
     r.errors = j.log.findAll { (it as String).startsWith('[error] ') }
     return r
 }

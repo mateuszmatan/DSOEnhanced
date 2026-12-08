@@ -117,11 +117,9 @@ ${addFileCopy}
         def nowFormat = now.format("yyyyMMdd-HHmmss", TimeZone.getTimeZone('UTC'))
         def  buildTag= "$appVersion-$nowFormat"
 
-        if ( ! openshift.selector("bc",appName).exists()) {
-            script.echo "Creating BuildConfig $appName"
-            def models = openshift.process( script.readFile("${bcConfPath}") , "-p" , "APP_NAME=$appName")
-            script.echo "Created: ${openshift.apply( models ).names()}"
-        }
+        script.echo "Applying BuildConfig $appName"
+        def models = openshift.process(script.readFile("${bcConfPath}"), "-p", "APP_NAME=$appName")
+        script.echo "Applied: ${openshift.apply(models).names()}"
 
         script.sh "echo >> ${dockerfilePath}"
         script.sh "echo LABEL com.bbh.app.name=$appName >> ${dockerfilePath}"

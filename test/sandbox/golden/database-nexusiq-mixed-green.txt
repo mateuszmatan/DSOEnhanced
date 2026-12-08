@@ -33,6 +33,12 @@ sh [Node.js: npm run build]
             npm run build
         
 sh [ -f "./gradlew" ]
+withEnv []
+sh 
+                    set -e
+                    node -v
+                    npm -v
+                
 sh chmod +x gradlew
 sh [Gradle: clean build bootJar] 
             #!/usr/bin/env bash
@@ -68,6 +74,8 @@ cleanWs
 [NODE] orders-app: Node.js from the agent PATH in frontend: npm ci && npm run build
 Detected tool from config file is gradle
 [BUILD] Tool: gradle OS: linux
+[NODE] nodePath and installationName are empty. Using Node.js available in agent PATH.
+[NODE] Verifying Node.js environment
 Execute Gradle Command: './gradlew' 'clean' 'build' 'bootJar' '--refresh-dependencies'
 ------------------------------------------------------------
 [STAGE]  Build artifact

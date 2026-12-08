@@ -70,16 +70,18 @@ sh #!/usr/bin/env bash
 set -euo pipefail; set -x
 mkdir -p "$APPSCAN_LOG_DIR"
 chmod +x DevSecOpsJenkinsLibrary/get-a2a-password.sh 2>/dev/null || true
-PROXY_PASS="$(cat DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.keypsw | DevSecOpsJenkinsLibrary/get-a2a-password.sh     -a oisapi.bbh.com     -c DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.cert.pem     -k DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.key.pem     -A "9hV0qzEV9kou36xWP+TtBA6OWUKFuaq6J1jNgQ05Bjw="     -p)"
+set +x
+PROXY_PASS="$(cat DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.keypsw | DevSecOpsJenkinsLibrary/get-a2a-password.sh     -a qcoisapi.bbh.com     -c DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.cert.pem     -k DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.key.pem     -A "FynfHBUVIFx16NED4xxxXr6WnG5gSTaxM57Sr6eV+gM="     -p)"
 if [[ "$PROXY_PASS" == *"error"* ]]; then echo "[ERROR] Failed to retrieve proxy password."; exit 1; fi
 printf '%s' "$PROXY_PASS" > "$APPSCAN_LOG_DIR/proxy.pass"
 chmod 600 "$APPSCAN_LOG_DIR/proxy.pass"
+set -x
 
 sh #!/usr/bin/env bash
 set -euo pipefail; set -x
 mkdir -p "$APPSCAN_TOOLS_DIR" "$APPSCAN_LOG_DIR" "$APPSCAN_HOME_DIR" "$APPSCAN_BIN_DIR"
 rm -f "$APPSCAN_TOOLS_DIR/sa.zip" || true
-curl -fsSL "$SA_LINUX_URL" -o "$APPSCAN_TOOLS_DIR/sa.zip"
+curl -k -fsSL "$SA_LINUX_URL" -o "$APPSCAN_TOOLS_DIR/sa.zip"
 if [ ! -s "$APPSCAN_TOOLS_DIR/sa.zip" ]; then echo "[ERROR] SAClientUtil archive missing or empty"; exit 1; fi
 unzip -oq "$APPSCAN_TOOLS_DIR/sa.zip" -d "$APPSCAN_TOOLS_DIR"
 APPSCAN_CMD="$(find "$APPSCAN_TOOLS_DIR" -type f -name appscan.sh | head -n 1)"
@@ -271,10 +273,10 @@ set +e
 env -u APPSCAN_DOMAIN \
     PATH="$APPSCAN_BIN_DIR:$PATH" HOME="$APPSCAN_HOME_DIR" USERPROFILE="$APPSCAN_HOME_DIR" \
     APPSCAN_OPTS="$APPSCAN_OPTS" \
-"$APPSCAN_CMD_RUNTIME" prepare -s thorough "${APPSCAN_CONFIG_ARGS[@]}" -n "$APPSCAN_SCAN_NAME" -d .  \
-    > "$APPSCAN_LOG_DIR/prepare.log" 2>&1
+"$APPSCAN_CMD_RUNTIME" prepare -X -s thorough "${APPSCAN_CONFIG_ARGS[@]}" -n "$APPSCAN_SCAN_NAME" -d .  \
+    2>&1 | tee "$APPSCAN_LOG_DIR/prepare.log"
     
-PREPARE_RC=$?
+PREPARE_RC=${PIPESTATUS[0]}
  
 set -e
  
@@ -310,7 +312,7 @@ fi
 echo "[INFO] IRX size: $(wc -c < "$WORKSPACE/$APPSCAN_SCAN_NAME.irx" | tr -d ' ') bytes"
 
 sh set +x
-curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxy-secret" -H "Authorization: Bearer BEARER-TOKEN" -H "Accept: application/json" -F "fileToUpload=@/ws/certscanner-gui.irx" "https://bbh.cloud.appscan.com/api/v4/FileUpload"
+curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxy-secret" -H "Authorization: Bearer BEARER-TOKEN" -H "Accept: application/json" -F "uploadedFile=@/ws/certscanner-gui.irx" "https://bbh.cloud.appscan.com/api/v4/FileUpload"
 sh set +x
 curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxy-secret" -H "Authorization: Bearer BEARER-TOKEN" -H "Accept: application/json" -H "Content-Type: application/json" -d @sast_payload.json "https://bbh.cloud.appscan.com/api/v4/Scans/Sast"
 withEnv [APPSCAN_CMD_RUNTIME=/opt/appscan/bin/appscan.sh, APPSCAN_SOURCE_DIR_RUNTIME=/ws, APPSCAN_SOURCE_FOLDERS=, APPSCAN_EXCLUDED_FOLDERS=, APPSCAN_OPTS=-DBLUEMIX_SERVER=bbh.cloud.appscan.com -Dhttp.proxyHost=tstproxy.bbh.com -Dhttp.proxyPort=9090 -Dhttp.proxyUser=PROXY_ASOCJenk -Dhttps.proxyHost=tstproxy.bbh.com -Dhttps.proxyPort=9090 -Dhttps.proxyUser=PROXY_ASOCJenk -Djava.net.useSystemProxies=false -Dhttp.auth.preference=Basic -Djdk.http.auth.tunneling.disabledSchemes= -Djdk.http.auth.proxying.disabledSchemes=]
@@ -491,10 +493,10 @@ set +e
 env -u APPSCAN_DOMAIN \
     PATH="$APPSCAN_BIN_DIR:$PATH" HOME="$APPSCAN_HOME_DIR" USERPROFILE="$APPSCAN_HOME_DIR" \
     APPSCAN_OPTS="$APPSCAN_OPTS" \
-"$APPSCAN_CMD_RUNTIME" prepare -s thorough "${APPSCAN_CONFIG_ARGS[@]}" -n "$APPSCAN_SCAN_NAME" -d .  \
-    > "$APPSCAN_LOG_DIR/prepare.log" 2>&1
+"$APPSCAN_CMD_RUNTIME" prepare -X -s thorough "${APPSCAN_CONFIG_ARGS[@]}" -n "$APPSCAN_SCAN_NAME" -d .  \
+    2>&1 | tee "$APPSCAN_LOG_DIR/prepare.log"
     
-PREPARE_RC=$?
+PREPARE_RC=${PIPESTATUS[0]}
  
 set -e
  
@@ -530,7 +532,7 @@ fi
 echo "[INFO] IRX size: $(wc -c < "$WORKSPACE/$APPSCAN_SCAN_NAME.irx" | tr -d ' ') bytes"
 
 sh set +x
-curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxy-secret" -H "Authorization: Bearer BEARER-TOKEN" -H "Accept: application/json" -F "fileToUpload=@/ws/certscanner-backend.irx" "https://bbh.cloud.appscan.com/api/v4/FileUpload"
+curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxy-secret" -H "Authorization: Bearer BEARER-TOKEN" -H "Accept: application/json" -F "uploadedFile=@/ws/certscanner-backend.irx" "https://bbh.cloud.appscan.com/api/v4/FileUpload"
 sh set +x
 curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxy-secret" -H "Authorization: Bearer BEARER-TOKEN" -H "Accept: application/json" -H "Content-Type: application/json" -d @sast_payload.json "https://bbh.cloud.appscan.com/api/v4/Scans/Sast"
 sh set +x
@@ -785,7 +787,7 @@ Maven is installed on this agent
 Execute Maven Command: 'mvn' 'clean' 'verify' '-B' '-U'
 ------------------------------------------------------------
 [STAGE]  Build artifact
-[RESULT] NOT_REQUIRED
+[RESULT] PASS
 ------------------------------------------------------------
 Detected tool from config file is gradle
 [TEST] Tool: gradle
@@ -903,6 +905,8 @@ The parameter 'baseArtifactName'    = null
 The parameter 'artifactName'        = certscanner-api.jar
         
 Project ta-certscanner in cluster ocp
+Applying BuildConfig certscanner-api
+Applied: [list/applied]
 OpenShift build phase: Complete
 Build output ImageStream: image-registry.openshift-image-registry.svc:5000/ta-certscanner-build/certscanner-api:latest = image-registry.openshift-image-registry.svc:5000/ta-certscanner-build/certscanner-api@sha256:5f1c0ffee2d4a6b8c0e1f3a5b7d9e0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2f4
 
@@ -1104,10 +1108,10 @@ vulnerabilities,project=CertScanner,env=test,scanner=dast critical=0i,high=0i,me
 vulnerabilities,project=CertScanner,env=test,scanner=nexusiq critical=0i,high=0i,medium=0i,low=0i <s>
 vulnerabilities,project=CertScanner,env=test,scanner=sonar critical=0i,high=0i,medium=0i,low=0i <s>
 test_coverage,project=CertScanner,env=test line_pct=83.2,covered=1664i,total=2000i <s>
-pipeline_run,project=CertScanner,env=test,variant=full,result=SUCCESS,branch=origin/develop build=341i,duration_s=<n>i,success=1i,unstable=0i,stages_total=14i,passed=12i,warned=0i,failed=0i,blocked=0i,skipped=0i,not_required=2i,modules=2i,commit="",job="DevSecOps/CertScanner-devsecops-pipeline" <s>
+pipeline_run,project=CertScanner,env=test,variant=full,result=SUCCESS,branch=origin/develop build=341i,duration_s=<n>i,success=1i,unstable=0i,stages_total=14i,passed=13i,warned=0i,failed=0i,blocked=0i,skipped=0i,not_required=1i,modules=2i,commit="",job="DevSecOps/CertScanner-devsecops-pipeline" <s>
 dora,project=CertScanner,env=test,variant=full deployment=1i,change_failure=0i,lead_time_s=<n>i,duration_s=<n>i,released=1i <s>
 stage_event,project=CertScanner,env=test,stage=Monitor\ source\ changes\ (download\ sources),status=PASS duration_ms=<n>i,duration_s=<n>i,ok=1i,executed=1i,order=1i,reason="" <s>
-stage_event,project=CertScanner,env=test,stage=Build\ artifact,status=NOT_REQUIRED duration_ms=<n>i,duration_s=<n>i,ok=1i,executed=1i,order=2i,reason="" <s>
+stage_event,project=CertScanner,env=test,stage=Build\ artifact,status=PASS duration_ms=<n>i,duration_s=<n>i,ok=1i,executed=1i,order=2i,reason="" <s>
 stage_event,project=CertScanner,env=test,stage=Unit\ tests,status=PASS duration_ms=<n>i,duration_s=<n>i,ok=1i,executed=1i,order=3i,reason="" <s>
 stage_event,project=CertScanner,env=test,stage=Dependencies\ scan\ (Nexus\ IQ),status=PASS duration_ms=<n>i,duration_s=<n>i,ok=1i,executed=1i,order=4i,reason="" <s>
 stage_event,project=CertScanner,env=test,stage=SAST\ -\ Static\ Application\ Security\ Tests\ -\ HCL\ AppScan,status=PASS duration_ms=<n>i,duration_s=<n>i,ok=1i,executed=1i,order=5i,reason="" <s>
