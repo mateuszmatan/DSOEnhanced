@@ -2,7 +2,7 @@
 # The library reads only the projects: section. The thresholds, the coverage minimum, the timeouts, the GoldenFix
 # policy and the tool defaults come from the library (resources/com/bbh/devsecops/defaults.yaml) and are merged under
 # every service; a value of the service replaces a library default, except for the thresholds, coverage.minLine,
-# the sast and dast timeouts, tools.sonar.qualityGate and releaseGate, which are read from the library only.
+# the dast timeouts and releaseGate, which are read from the library only.
 # SAST and DAST sign in with the one AppScan on Cloud API key of the functional user, asoc.keyId and asoc.token of
 # the library defaults; a service sets only its appId, and a keyId, token or credentialsId of a service is ignored.
 # The Jenkinsfile names the services: devSecOpsPipeline(projectNames: 'my-app', agentNames: ['linux-agent']).
@@ -22,6 +22,10 @@ projects:
     includedDirs: ""                 # optional: comma separated folders to scan (SAST)
     excludedDirs: ""                 # optional: comma separated folders to skip (SAST)
 
+    # saClientUtil:                  # optional, read from the first service of the run: the SAClientUtil archive of the run; wins over SA_LINUX_URL and SA_WIN_URL
+    #   Linux:   "https://tools.bbh.com/nexus/repository/releases/com/bbh/appscan/SAClientUtil/<folder>/<archive>.zip"
+    #   Windows: "https://tools.bbh.com/nexus/repository/releases/com/bbh/appscan/SAClientUtil/<folder>/<archive>.zip"
+
     jenkins:
       pipeline:
         extendedPipeline: ""         # devSecOpsSecurityPipeline: the extended job started when RUN_EXTENDED_PIPELINE is selected
@@ -32,12 +36,15 @@ projects:
       doCompile:   true              # compile the project before the IRX is generated (npm, pip, iOS and Flutter have no compile step)
       sourceCodeOnly: false          # true: -sco, no compiled classes in the IRX
       useAppScanConfig: false        # true: use appscan-config.xml from the repository
+      pollTimeoutMin:  50            # minutes to wait for the SAST scan of this service [default: sast.pollTimeoutMin of the library defaults]
+      pollIntervalSec: 30            # seconds between two status polls of that scan [default: sast.pollIntervalSec of the library defaults]
       # gradle: {tasks: ['classes', 'testClasses']}   # optional SAST compile of a Gradle or Android service instead of build.gradle; differing from build keeps Nexus IQ, SAST and SonarQube one after another when the workspace cannot be copied for SAST
       # maven:  {goals: ['compile']}                   # optional SAST compile instead of build.maven; never 'clean', which deletes target/ before the Nexus delivery
       # dotnet: {solution: '', configuration: 'Release'}   # optional SAST compile override for C#/.NET instead of build.dotnet
 
     sast:
-      scanName:    ""                # optional: name of the SAST scan in AppScan, sanitised [default: <tools.sonar.projectName or service>-sast]
+      scanName:    ""                # optional: name of the SAST scan in AppScan, sanitised; ${GIT_BRANCH} in it becomes the branch of the build without origin/
+                                     # [default: <tools.sonar.projectName or service>-sast]
 
     staticAnalysis:
       parallel: true                 # unit tests, Nexus IQ, SAST and SonarQube at the same time; false in any service of the run: one after another
@@ -72,6 +79,9 @@ projects:
         badgeToken:       ""         # the badge token itself, for the SonarQube badges in the HTML report
         addBadges:        false      # add the badges to the build description
         fullBadges:       false      # all badges instead of the quality gate badge only
+        qualityGate:                 # optional: the quality gate of this service [default: tools.sonar.qualityGate of the library defaults]
+          waitForQualityGate: true   # false: the stage does not wait for the quality gate of this service
+          timeoutMinutes:     5      # minutes the stage waits for the quality gate
         gradle:                      # the analysis command of a Gradle service (tasks, flags, dir, env as in build.gradle)
           tasks: ['sonarqube']
         maven:                       # the analysis command of a Maven service (goals, flags, mvnPath, env as in build.maven)
@@ -143,7 +153,8 @@ projects:
       #   flags:    ['--changelog-file=src/main/resources/changelog.xml']
       #   dir:      ""               # optional subdirectory to run liquibase in
       #   env: {}                    # optional environment variables
-      node:                          # optional Node.js build, stage 0, before the Gradle or Maven build
+      node:                          # optional Node.js build, stage 0, before the Gradle or Maven build; with enabled: true the Gradle or Maven
+                                     # build and the unit test command of the service also run with this Node.js, env and registry
         enabled:          false      # true: build this service with Node.js first [default: false]
         dir:              ""         # folder with package.json, relative to the workspace [default: the workspace]
         commands:         ['npm ci', 'npm run build']   # one shell command per entry, run in order (sh, bat on Windows)
@@ -152,11 +163,15 @@ projects:
         env: {}                      # environment variables of the commands, e.g. NODE_OPTIONS: "--max-old-space-size=4096"
         registry:         ""         # exported as npm_config_registry unless an .npmrc credentials ID is set [library default]
         npmrcCredentialsId: ""       # Jenkins Secret file with an .npmrc, bound as NPM_CONFIG_USERCONFIG [library default]
-        timeoutMin:       30         # minutes for all commands of the service together
+        timeoutMin:       30         # minutes for all commands of the service together; also for its Gradle or Maven build, and for its unit test command
         nexusIqScan:      true       # false: <dir>/package-lock.json is not added to the Nexus IQ scan patterns
 
     delivery:                        # Nexus snapshot delivery of stage 6, the download of the extended pipeline and the release of stage 12 (deployTarget: vm)
-      nexusDeliveryEnabled: true     # false: stage 6 publishes nothing and the extended pipeline downloads nothing [default: deploy.<target>.rd.nexusDeliveryEnabled, then true]
+      enabled:              true     # false: stage 6 publishes nothing and the extended pipeline downloads nothing [default: true]
+      nexusDeliveryEnabled: true     # false: the same switch under its earlier name; the delivery is off when one of the two, deploy.openshift.rd.nexusDeliveryEnabled
+                                     # or deploy.vm.rd.nexusDeliveryEnabled is false [default: true]
+      useProjectVersion:    false    # true: stage 6 names the snapshot after the project version of pom.xml, or of build.gradle, build.gradle.kts or
+                                     # gradle.properties, instead of <BUILD_NUMBER>-<time> [default: false]
       push:
         gradle:                      # buildTool: gradle - maven-publish run with the Gradle wrapper of the service
           group:         "com.bbh.myapp"
@@ -226,8 +241,8 @@ projects:
         maxAttempts:    3            # version sets tried; each failed build or test run lowers every proposed version
         timeoutMinutes: 20           # for each check, that is each kind of manifest and folder
         commands:                    # replaces the default check of one ecosystem; runs with bash or PowerShell (Windows) in the folder of the check
-          maven:  ""                 # [default: mvn -B -q test]
-          gradle: ""                 # [default: ./gradlew --no-daemon --console=plain test, or gradle without a wrapper]
+          maven:  ""                 # [default: mvn -B -q test, with the mvn of build.maven.mvnPath when the service sets it]
+          gradle: ""                 # [default: sh ./gradlew --no-daemon --console=plain test, or gradle without a wrapper]
           npm:    ""                 # [default: npm ci --ignore-scripts, or npm install --ignore-scripts without a lock file, then npm test]
           pip:    ""                 # [default: pip install -r <file> (or . for pyproject.toml) in a temporary venv, then pytest]
           pub:    ""                 # [default: flutter pub get and flutter test, or dart for a Dart package]
@@ -266,6 +281,7 @@ projects:
         rootDir:           "."       # Maven: root of the module scan for surefire reports
         reportOutDir:      "surefire-reports"   # Maven: collected surefire reports
         allowEmptyResults: false     # Maven: accept a module without test results
+        failPipelineOnTestFailure: false   # Gradle, Android and Maven: true stops the pipeline when the unit test command fails [default: false, the stage turns orange]
       # modules:    ['<module>', '<module>']   # Flutter only: two module names, named in the log of the unit tests
       # subplugins: []               # Flutter only: folders under plugins/ tested with coverage
       # submodules: []               # Flutter only: folders under modules/ tested with coverage
@@ -348,7 +364,7 @@ projects:
                   versionProperties:   ""
                   versionDescription:  ""
         rd:                          # lower test environment over SSH (deployRD() of a custom pipeline)
-          nexusDeliveryEnabled: true # false: stage 6 does not publish this service to Nexus; delivery.nexusDeliveryEnabled wins when set
+          nexusDeliveryEnabled: true # false: stage 6 does not publish this service to Nexus, also when delivery.nexusDeliveryEnabled is true
           host:         ""
           user:         "taadmin"
           deployDir:    ""           # remote directory for deployment scripts
@@ -362,7 +378,7 @@ projects:
           versionFile:  "scripts/deployment/version.properties"
       openshift:                     # used when deployTarget: openshift
         rd:
-          nexusDeliveryEnabled: true # false: stage 6 builds and publishes no image of this service; delivery.nexusDeliveryEnabled wins when set
+          nexusDeliveryEnabled: true # false: stage 6 builds and publishes no image of this service, also when delivery.nexusDeliveryEnabled is true
           buildTag:           ""     # the image tag RD, and QC without its own buildTag, deploy when nexusDeliveryEnabled is false
           projectBuildR:      ""     # namespace where the image is built
           buildConfigPath:    ""     # BuildConfig template in the repository
