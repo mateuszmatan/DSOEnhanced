@@ -655,6 +655,7 @@ def publishDastPullRequest()                   { _setup(); (_kit().securityPr as
 
 def releaseAllowed(String stageName) { _setup(); return new ReleaseGate(this, _state).allowed(stageName) }
 def publishReleaseGate()             { _setup(); new ReleaseGate(this, _state).publish() }
+def upstreamPipeline(String job)     { _setup(); _state.upstreamPipeline = (job ?: '') as String }
 
 def nodeBuildRequired() {
     _setup()

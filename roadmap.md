@@ -483,6 +483,16 @@ BBH corrected its copy of this branch while its projects ran the pipelines, and 
 
 Verified with `test/run-all.sh` of both branches. Not run against the real systems of BBH from this repository: the corrections come from the pipelines of BBH, the joined lines and the new place of the moved code were checked in the sandbox only.
 
+## 38. The order of the extended pipeline and the verdict of the security pipeline (2026-12-08)
+
+The extended pipeline runs its steps one after another: the lower test region deployment, then the regression, smoke and performance tests and DAST at the same time, then the release of the safe artifact and, only with `DEPLOY_HIGHER_ENV` ticked and every stage of the security and the extended pipeline green, the higher test region deployment. The order was already this one; what changed is the verdict of the security pipeline.
+
+| Topic | Result |
+|---|---|
+| **Verdict of the security pipeline** | The gate of the extended pipeline reads the `release-gate.json` it copied from the security job. When the copy has none, or the file cannot be read, the static part is not known to be green, and the gate blocks the release and the QC deployment with the reason. Before, the gate went on as if the static part had passed. |
+| **Without a security job** | An extended pipeline whose Jenkinsfile names no `securityPipeline` copies nothing and is judged on its own stages, as before. |
+| **Tests** | `PipelineScenarios.groovy` checks the order of the stages with the tests in parallel, a green run without the tick, and a security build without and with an unreadable `release-gate.json`. |
+
 ## Known limitations
 
 - The AppScan parser is matched to the standard HCL report layout; a materially different template would need a sample report to support.

@@ -55,7 +55,10 @@ class ReleaseGate implements Serializable {
 
     private List readUpstreamViolations() {
         String file = stateFileName()
-        if (!script.fileExists(file)) return []
+        String upstream = (state.upstreamPipeline ?: '') as String
+        if (!script.fileExists(file)) {
+            return upstream ? ["the previous pipeline ${upstream} left no ${file}, so its stages are not known to be green".toString()] : []
+        }
         try {
             def parsed = script.readJSON(file: file)
             List out = []
@@ -63,7 +66,7 @@ class ReleaseGate implements Serializable {
             return out
         } catch (Exception e) {
             script.echo "[RELEASE-GATE] Could not read ${file}: ${e.message}"
-            return []
+            return upstream ? ["${file} of the previous pipeline ${upstream} could not be read, so its stages are not known to be green".toString()] : []
         }
     }
 

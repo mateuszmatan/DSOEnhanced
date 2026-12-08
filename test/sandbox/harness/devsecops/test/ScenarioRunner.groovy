@@ -42,6 +42,7 @@ class ScenarioRunner {
             (context.archive as Closure).call(archived.projects as Map, spec)
             Map gate = [job: securityJob, build: '213', allowed: !spec.upstreamViolations, violations: spec.upstreamViolations ?: []]
             j.upstream[securityJob] = ['pipeline-config.yaml': yaml.dump(archived), 'release-gate.json': groovy.json.JsonOutput.toJson(gate)] + ((spec.upstreamFiles ?: [:]) as Map)
+            for (def name : ((spec.upstreamWithout ?: []) as List)) (j.upstream[securityJob] as Map).remove(name)
         }
         Map upstreamJob = spec.var == 'devSecOpsExtendedPipeline' ? [securityPipeline: securityJob] : [:]
         Map jenkinsfile = [agentNames: ['linux-agent', 'windows-agent']] + (spec.autoDetect ? [:] : [projectNames: (projects.projects as Map).keySet().join(',')]) + upstreamJob
