@@ -1,0 +1,56 @@
+@Library('DevSecOpsJenkinsLibrary') _
+
+def KEY = '<key from OneView>'
+def run = devSecOpsStepApi.configure(pipelineKey: KEY)
+
+pipeline {
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '5', artifactNumToKeepStr: '5'))
+        timestamps()
+    }
+
+    parameters {
+        choice(name: 'AGENT_NAME', choices: run.agentNames, description: 'Jenkins agent label')
+    }
+
+    agent { label params.AGENT_NAME }
+
+    stages {
+        stage('Sources') {
+            steps { script { devSecOpsStepApi.monitorSources(pipelineKey: KEY) } }
+        }
+
+        stage('Build') {
+            steps { script { devSecOpsStepApi.buildArtifacts(pipelineKey: KEY) } }
+        }
+
+        stage('Licence headers') {
+            steps { sh './tools/check-licence-headers.sh' }
+        }
+
+        stage('Static analysis') {
+            steps { script { devSecOpsStepApi.staticAnalysis(pipelineKey: KEY, failPipelineIfStepFail: true) } }
+        }
+
+        stage('Snapshot to Nexus') {
+            steps { script { devSecOpsStepApi.nexusSnapshotDelivery(pipelineKey: KEY) } }
+        }
+
+        stage('Deploy to the lower test region') {
+            steps { script { devSecOpsStepApi.lowerRegionDeployment(pipelineKey: KEY) } }
+        }
+
+        stage('Tests and DAST') {
+            steps { script { devSecOpsStepApi.dynamicAnalysis(pipelineKey: KEY) } }
+        }
+
+        stage('Release') {
+            steps { script { devSecOpsStepApi.nexusReleaseDelivery(pipelineKey: KEY) } }
+        }
+    }
+
+    post {
+        always { script { devSecOpsStepApi.finish(pipelineKey: KEY) } }
+    }
+}

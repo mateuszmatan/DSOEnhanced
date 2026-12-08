@@ -16,6 +16,8 @@ class ConfigLoader implements Serializable {
     private final RepoStackAutoResolver  autoResolver
     private String                       variant = ''
     private Map                          repository = [:]
+    private List<Map>                    typed = []
+    private List<String>                 typedKeys = []
 
     ConfigLoader(def script, PipelineState state) {
         this.script           = script
@@ -65,7 +67,9 @@ class ConfigLoader implements Serializable {
         }
         if (ignored) script.echo "[ONEVIEW] The Jenkinsfile sets ${ignored.join(', ')}; the values from OneView are used instead"
 
-        List<Map> documents = reader.read(keys)
+        List<Map> documents = (typed && typedKeys == reader.normalised(keys)) ? typed : reader.read(keys)
+        typed = []
+        typedKeys = []
         Map first    = documents[0]
         Map pipeline = (((first.config as Map).pipeline) ?: [:]) as Map
         Map services = [:]
@@ -90,6 +94,53 @@ class ConfigLoader implements Serializable {
         script.env.PROJECT_NAMES = services.keySet().join(',')
         if (pipeline.securityPipeline) script.env.Security_Pipeline = pipeline.securityPipeline as String
         return pipeline
+    }
+
+    List<String> verifyKeys(def given, String step) {
+        List raw = given instanceof List ? (given as List) : (given ? [given] : [])
+        if (!raw) {
+            script.error "[ONEVIEW] ${step}: no pipeline key. Every call of devSecOpsStepApi carries the pipeline key of OneView: " +
+                    "devSecOpsStepApi.${step}(pipelineKey: '<key from OneView>')"
+        }
+        List<String> keys = reader.normalised(raw)
+        List<String> configured = []
+        for (def key : (state.oneViewKeys ?: [])) {
+            configured << (key as String)
+        }
+        if (!configured) {
+            script.error "[ONEVIEW] ${step}: this run holds no configuration from OneView. " +
+                    "Call devSecOpsStepApi.configure(pipelineKey: '<key from OneView>') before the first step"
+        }
+        List<String> own = []
+        List<String> missing = []
+        for (String key : configured) {
+            own << reader.hint(key)
+            if (!keys.contains(key)) missing << reader.hint(key)
+        }
+        List<String> foreign = []
+        for (String key : keys) {
+            if (!configured.contains(key)) foreign << reader.hint(key)
+        }
+        if (foreign) {
+            script.error "[ONEVIEW] ${step}: ${foreign.join(', ')} ${foreign.size() == 1 ? 'is not a pipeline key' : 'are not pipeline keys'} this run read its configuration with (${own.join(', ')}): " +
+                    "pass the key given to devSecOpsStepApi.configure()"
+        }
+        if (missing) {
+            script.error "[ONEVIEW] ${step}: the call carries ${keys.size()} of the ${configured.size()} pipeline keys of this run, ${missing.join(', ')} ${missing.size() == 1 ? 'is' : 'are'} missing: " +
+                    "a step works on every service of the run, so pass pipelineKeys as given to devSecOpsStepApi.configure()"
+        }
+        script.echo "[ONEVIEW] ${step}: checking pipeline key ${own.join(', ')} in OneView before the step"
+        reader.read(configured)
+        return configured
+    }
+
+    String pipelineTypeOf(def given) {
+        List raw = given instanceof List ? (given as List) : (given ? [given] : [])
+        if (!raw) return ''
+        typedKeys = reader.normalised(raw)
+        typed = reader.read(raw)
+        Map pipeline = (((typed[0].config as Map).pipeline) ?: [:]) as Map
+        return (pipeline.type ?: '') as String
     }
 
     private boolean keyRequired() {

@@ -174,10 +174,22 @@ class ScenarioRunner {
         if (spec.prepare) (spec.prepare as Closure).call(j)
         Map<String, Object> globals = harness.loadVars(varsDir, j)
         globals['openshift'] = openshift
-        FakeCpsScript pipelineVar = globals[spec.var as String] as FakeCpsScript
+        FakeCpsScript pipelineVar
+        if (spec.jenkinsfileText) {
+            VarRegistry registry = ((VarBinding) globals).@registry
+            String text = (spec.jenkinsfileText as Closure).call(jenkinsfile) as String
+            registry.types['Jenkinsfile'] = harness.loader.parseClass(text.replaceFirst(/(?m)^@Library\([^)]*\) _\s*$/, ''), 'Jenkinsfile.groovy')
+            pipelineVar = registry.create('Jenkinsfile') as FakeCpsScript
+        } else {
+            pipelineVar = globals[spec.var as String] as FakeCpsScript
+        }
         String crash = ''
         try {
-            harness.run { pipelineVar.call(jenkinsfile) }
+            if (spec.jenkinsfileText) {
+                harness.run { pipelineVar.run() }
+            } else {
+                harness.run { pipelineVar.call(jenkinsfile) }
+            }
         } catch (Throwable t) {
             crash = SandboxHarness.rejectionOf(t) ?: t.toString()
         }

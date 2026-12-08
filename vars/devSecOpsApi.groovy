@@ -129,6 +129,11 @@ def configure(String variant, Map config) {
 
 def pipelineConfig() { _setup(); return _pipelineConfig }
 
+def verifyPipelineKey(def given, String step) { _setup(); return _config.verifyKeys(given, step) }
+def pipelineTypeOf(def given)                 { _setup(); return _config.pipelineTypeOf(given) }
+def stageStatus(String name)                  { _setup(); return (_kit().state as PipelineState).stageStatus(name) }
+def stageReason(String name)                  { _setup(); return (((_kit().state as PipelineState).stageErrors[name]) ?: '') as String }
+
 def settingsPlace() { _setup(); return _state.settingsPlace() }
 
 private HtmlReportService reportService() {
