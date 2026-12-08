@@ -330,6 +330,18 @@ If your deployment does not require publishing binaries to Nexus, toggle deliver
 - Stage 12, after the release gate, publishes the files that stage 6 uploaded once more as the release `<tag>` to `delivery.release.repositoryUrl`, without building again: a Maven, npm or pip service with its Maven goals, with `delivery.release.repositoryId` as the server ID (default: that of the snapshot upload), a Gradle service with its Gradle wrapper, logged in with `delivery.release.credentialsId` when it is set. The stage checks the SHA-256 of every file first, looks the release up before it uploads and never replaces one. `delivery.release.enabled: false` keeps the snapshot as the delivered artifact. Without a release repository (the bundled library defaults set none) the stage is not required and the snapshot stays the delivered artifact, as before; an OpenShift service delivers its image.
 - In the full pipeline a .NET service pushes its NuGet package in stage 12 to `delivery.nuget.releaseSource` with `--skip-duplicate`. Without a release feed, on a virtual machine with the Nexus delivery on, the package that stage 6 pushed to `delivery.nuget.source` is the delivered package; with the Nexus delivery off, and on OpenShift, stage 12 pushes the package to `delivery.nuget.source`, as before. The extended pipeline builds no NuGet package and pushes none: on a virtual machine with the Nexus delivery on, the package that stage 6 of the security pipeline pushed stays the delivered package; with the Nexus delivery off, and on OpenShift, only stage 12 of the full pipeline pushes the package.
 
+### The Order of the Extended Pipeline:
+`devSecOpsExtendedPipeline` takes the build of the security job named in `securityPipeline` of its Jenkinsfile and runs:
+
+1. **Monitor:** copies `pipeline-config.yaml`, `release-gate.json`, `build.tag` and `nexus-delivery.json` of the last successful build of the security pipeline.
+2. **Download artifacts from Nexus Repo:** the snapshot that the security pipeline delivered.
+3. **Lower test region deployment** (RD).
+4. **Dynamic analysis:** DAST and the regression, smoke and performance tests at the same time, against the lower test region; one after another with `dynamicAnalysis.parallel: false`.
+5. **Nexus release of the safe artifact** (stage 12), only while the release gate is open.
+6. **Higher test environment deployment** (QC, stage 13), only when the build parameter `DEPLOY_HIGHER_ENV` is ticked and the release gate is open: every stage of the security pipeline and of the extended pipeline is green, and no scanner count is above the policy.
+
+The verdict of the security pipeline is its `release-gate.json`. Since 2026-12-08, when the last successful build of the security job left none, or the file cannot be read, its stages are not known to be green, so the release and the QC deployment are blocked: "the previous pipeline <job> left no release-gate.json, so its stages are not known to be green". Before, such a run released and deployed as if the security pipeline had been green. An extended pipeline without `securityPipeline` copies nothing and is judged on its own stages, as before.
+
 ### Optional OpenShift QC Region:
 - The `deploy.openshift.rd.regions.qc` block is entirely optional. Omitting it will not cause validation errors.
 
