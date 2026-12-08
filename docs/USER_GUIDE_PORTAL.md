@@ -45,7 +45,7 @@ ITSS COE OneView (short: OneView) is the portal of the ITSS Center of Excellence
   ```
 - **Automated Configuration Retrieval:** When a Jenkins build starts, the shared library fetches its configuration directly from OneView via REST API (`GET $ONEVIEW_URL/api/dso/config/<key>`), executes the required stages, and streams telemetry to InfluxDB.
 - **Automated Report Upload:** After its stages the run posts its pipeline report to OneView (`POST $ONEVIEW_URL/api/dso/reports`) with the key of its `Jenkinsfile`, once for each key of `pipelineKeys`, so the page of every pipeline of the run shows the report. The job needs no setting for it, and the agent that ran the pipeline must reach OneView. The console shows `[ONEVIEW] Uploading pipeline report to <address>/api/dso/reports for job <job> build <number> with pipeline key <hint>`; the hint is the first 8 and the last 4 characters of the key, and the whole key is never printed. An upload that fails is one `[ONEVIEW] Failed to upload pipeline report to OneView for pipeline key <hint>: <reason>` line, after at most 60 seconds, and never changes the result of the build. A `DSO_PIPELINE_KEY` or `PIPELINE_KEY` in the environment of a job wins over the keys of the `Jenkinsfile`: the report is then posted once, with that key, and a job that sets it to its own key is told in the console that it can be removed.
-- **A Pipeline of Your Own Design:** a team that needs stages of its own, another order, or only some of the stages builds its `pipeline {}` from the steps of the library with `devSecOpsStepApi`. Every call carries the pipeline key, which is checked in OneView before the step runs, and `failPipelineIfStepFail: true` stops the build after a step that did not end green. See [chapter 19](#19-a-pipeline-of-your-own-design-devsecopsstepapi).
+- **A Pipeline of Your Own Design:** a team that needs stages of its own or another order builds its `pipeline {}` from the steps of the library with `devSecOpsStepApi`. Every call carries the pipeline key, which is checked in OneView before the step runs, and `failPipelineIfStepFail: true` stops the build after a step that did not end green. The release gate needs the steps of the pipeline type in the build, apart from those that OneView lets the pipeline leave out. See [chapter 19](#19-a-pipeline-of-your-own-design-devsecopsstepapi).
 - **Enterprise-Grade UI:** Designed specifically for BBH investment banking requirements, providing clear visual hierarchy, accessible validation, and immediate feedback.
 
 ### Quick Reference Index
@@ -296,7 +296,7 @@ The delivery module packages artifacts and deploys services to target infrastruc
 
 ### "Disable Nexus Delivery" Checkbox:
 - Allows skipping artifact publishing to Nexus, on VM and OpenShift targets alike: the portal renders `delivery.nexusDeliveryEnabled: false`.
-- The library also reads the older `deploy.vm.rd.nexusDeliveryEnabled` and `deploy.openshift.rd.nexusDeliveryEnabled`, so configs written before keep working, and *Import config* reads either key. Since 2026-12-08 the delivery of a service is off when any of the three is `false`; before, `delivery.nexusDeliveryEnabled: true` won over the two older keys. Nothing changes for a service saved in OneView, which writes `delivery.nexusDeliveryEnabled` only.
+- The library also reads the older `deploy.vm.rd.nexusDeliveryEnabled` and `deploy.openshift.rd.nexusDeliveryEnabled`, and `delivery.enabled`, the name BBH uses, so configs written before keep working. Since 2026-12-08 the delivery of a service is off when any of the four is `false`; before, `delivery.nexusDeliveryEnabled: true` won over the two older keys. *Import config* reads the four keys the same way and ticks the checkbox when any of them is `false`. Nothing changes for a service saved in OneView, which writes `delivery.nexusDeliveryEnabled` only.
 - When checked, the delivery fields are hidden and their validation is bypassed, and the Extended pipeline downloads nothing. The NuGet packages of a .NET service stay shown, because the Full pipeline still pushes the package in stage 12.
 
 ### Nexus Delivery of a Service on Virtual Machines (Maven, Gradle, npm and pip):
@@ -321,6 +321,18 @@ The delivery module packages artifacts and deploys services to target infrastruc
 ### Deployment Targets:
 1. **OpenShift (Containers):** Kubernetes namespace, deployment, and service management.
 2. **Virtual Machines (VM):** Integration with IBM UrbanCode Deploy (IBM DevOps Delivery).
+
+### The Order of the Extended Pipeline:
+The Extended pipeline (`devSecOpsExtendedPipeline`) takes the build of the Security pipeline named in its *Security pipeline job* and runs:
+
+1. **Monitor:** copies `pipeline-config.yaml`, `release-gate.json`, `build.tag` and `nexus-delivery.json` of the last successful build of the security pipeline.
+2. **Download artifacts from Nexus Repo:** the snapshot that the security pipeline delivered.
+3. **Lower test region deployment** (RD).
+4. **Dynamic analysis:** DAST and the regression, smoke and performance tests at the same time, against the lower test region; one after another with `dynamicAnalysis.parallel: false`.
+5. **Nexus release of the safe artifact** (stage 12), only while the release gate is open.
+6. **Higher test environment deployment** (QC, stage 13), only when the build parameter `DEPLOY_HIGHER_ENV` is ticked and the release gate is open: every stage of the security pipeline and of the extended pipeline is green, and no scanner count is above the policy.
+
+The verdict of the security pipeline is its `release-gate.json`. Since 2026-12-08, when the last successful build of the security job left none, or the file cannot be read, its stages are not known to be green, so the release and the QC deployment are blocked: "the previous pipeline <job> left no release-gate.json, so its stages are not known to be green". Before, such a run released and deployed as if the security pipeline had been green. A team that builds its extended pipeline from steps runs the same order with `devSecOpsStepApi` (see [chapter 19](#19-a-pipeline-of-your-own-design-devsecopsstepapi)).
 
 ---
 
@@ -556,7 +568,7 @@ Direct feedback in developer pull requests accelerates remediation and prevents 
 
 ## 19. A Pipeline of Your Own Design: devSecOpsStepApi
 
-The five pipelines of the library run their stages in a fixed order. A team that needs stages of its own between them, another order, or only some of the stages writes its own `pipeline {}` and calls the steps of the library through `devSecOpsStepApi`. It belongs to the version with the portal (`main` branch): every call carries the pipeline key, and OneView is asked before every step.
+The five pipelines of the library run their stages in a fixed order. A team that needs stages of its own between them, another order, or, where OneView allows it, only some of the stages writes its own `pipeline {}` and calls the steps of the library through `devSecOpsStepApi`. It belongs to the version with the portal (`main` branch): every call carries the pipeline key, and OneView is asked before every step.
 
 ```groovy
 @Library('DevSecOpsJenkinsLibrary') _
@@ -646,18 +658,89 @@ The stage *Licence headers* is a stage of the team; every other stage calls one 
 | `smokeTests`, `regressionTests`, `performanceTests`, `dast` | The tests and DAST, one by one |
 | `dynamicAnalysis` | The same four, at the same time by default |
 | `nexusReleaseDelivery` | The release of the safe artifact; it asks the release gate itself and releases nothing while the gate is closed |
-| `higherEnvironmentDeployment` | Higher test environment deployment; it asks the release gate itself |
+| `higherEnvironmentDeployment` | Higher test environment deployment, when the build parameter `DEPLOY_HIGHER_ENV` is ticked or the call says `deployHigherEnv: true`; it asks the release gate itself |
 | `releaseAllowed` | The verdict of the release gate, `true` or `false` |
 | `runExtendedPipeline` | Starts the extended pipeline of a security pipeline when the build parameter `RUN_EXTENDED_PIPELINE` is ticked |
 | `finish` | The report, `release-gate.json`, the metrics, the report upload to OneView and the cleanup |
 
 Every step returns its name, the worst result of its stages and the result of each stage, for example `[step: 'staticAnalysis', result: 'WARN', stages: [...]]`, so the pipeline can decide itself what to do next.
 
+### An Extended Pipeline as Steps:
+
+With the key of the extended pipeline of its service, a team runs the extended pipeline as steps: first the deployment to the lower test region, then DAST and the regression, smoke and performance tests at the same time, then the deployment to the higher test region when `DEPLOY_HIGHER_ENV` is ticked and every stage of the security and of the extended pipeline is green. The file is `examples/CustomExtendedPipeline/Jenkinsfile` of the library.
+
+```groovy
+@Library('DevSecOpsJenkinsLibrary') _
+
+def KEY = '<key from OneView>'
+def run = devSecOpsStepApi.configure(pipelineKey: KEY)
+
+pipeline {
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '5', artifactNumToKeepStr: '5'))
+        timestamps()
+    }
+
+    parameters {
+        booleanParam(name: 'DEPLOY_HIGHER_ENV', defaultValue: false, description: 'Deploy to the higher test region when every stage of the security and the extended pipeline is green')
+        choice(name: 'AGENT_NAME', choices: run.agentNames, description: 'Jenkins agent label')
+    }
+
+    agent { label params.AGENT_NAME }
+
+    stages {
+        stage('Sources') {
+            steps { script { devSecOpsStepApi.monitorSources(pipelineKey: KEY) } }
+        }
+
+        stage('Download from Nexus') {
+            steps { script { devSecOpsStepApi.pullNexusSnapshot(pipelineKey: KEY) } }
+        }
+
+        stage('Deploy to the lower test region') {
+            steps { script { devSecOpsStepApi.lowerRegionDeployment(pipelineKey: KEY) } }
+        }
+
+        stage('DAST, regression, smoke and performance tests') {
+            steps { script { devSecOpsStepApi.dynamicAnalysis(pipelineKey: KEY) } }
+        }
+
+        stage('Deploy to the higher test region') {
+            steps { script { devSecOpsStepApi.higherEnvironmentDeployment(pipelineKey: KEY) } }
+        }
+    }
+
+    post {
+        always { script { devSecOpsStepApi.finish(pipelineKey: KEY) } }
+    }
+}
+```
+
+- `monitorSources()` copies `release-gate.json`, `build.tag`, `nexus-delivery.json` and `pipeline-config.yaml` of the security job that OneView names for the key, so the release gate knows the verdict of the static analysis. When the security job left no `release-gate.json`, or the file cannot be read, the gate stays closed: the static stages are not known to be green.
+- `dynamicAnalysis()` runs the four at the same time, as the extended pipeline of the library does; `dynamicAnalysis.parallel: false` runs them one after another.
+- `higherEnvironmentDeployment()` reads `DEPLOY_HIGHER_ENV` of the build and asks the release gate, so the stage needs no `when` of its own. Unticked, it deploys nothing and says so; `deployHigherEnv: true` in the call deploys whenever the gate is open.
+- The extended pipeline of the library (`devSecOpsExtendedPipeline`) runs the same order, with the release of the safe artifact before the deployment to the higher test region.
+
+### What the Release Gate Needs:
+
+The release gate of a pipeline built with `devSecOpsStepApi` needs the steps of the pipeline type of its key in the build. A step that did not run is a violation, "stage '<name>' was not run by this pipeline", so `nexusReleaseDelivery()` releases nothing and `higherEnvironmentDeployment()` deploys nothing. `staticAnalysis()` runs the four static steps and `dynamicAnalysis()` the three tests and DAST, so a pipeline that calls them has called those steps.
+
+| Pipeline type of the key | Steps the release gate needs |
+|---|---|
+| Full | `unitTests`, `dependenciesScan`, `sast`, `sonarQube`, `lowerRegionDeployment`, `regressionTests`, `smokeTests`, `performanceTests`, `dast` |
+| Security | `unitTests`, `dependenciesScan`, `sast`, `sonarQube` |
+| Extended | `lowerRegionDeployment`, `regressionTests`, `smokeTests`, `performanceTests`, `dast`; the four static steps come with the `release-gate.json` of the security job |
+| SAST scanning | `sast` |
+| Nexus IQ GoldenFix | `dependenciesScan` |
+
+A pipeline that may leave a step out says so in OneView: the pipeline dialog of the pipeline has the field *Steps a pipeline of its own design may leave out*, which offers the steps of its type, and the pipeline page lists them under *Steps it may leave out*. With several keys a step may be left out only when the pipelines of all keys allow it. `configure()` says in the console which steps the gate needs: `[API] configure: the release gate needs these steps in this build: <steps> - OneView lets this pipeline leave out <steps>`. The five pipelines of the library run every step and do not read the setting.
+
 ### Rules:
 - The Jenkinsfile calls `devSecOpsStepApi` only, never `devSecOpsApi` or `devSecOpsSteps` next to it.
 - All steps run on one agent and in one workspace, and the team calls no two steps from a `parallel` block of its own; the library runs its stages at the same time inside `staticAnalysis()` and `dynamicAnalysis()`.
-- The order of the steps and their completeness are the team's. The release gate judges the stages that ran, so it does not stop a pipeline for a scan the pipeline never called.
-- The parameters of the job are the team's as well: `AGENT_NAME` as in the example, `RUN_EXTENDED_PIPELINE` for `runExtendedPipeline()`, and a parameter of its own around `higherEnvironmentDeployment()` when the QC deployment is to be chosen per build, as `DEPLOY_HIGHER_ENV` is in the pipelines of the library; the step itself asks the release gate only.
+- The order of the steps is the team's; their completeness is not. The release gate needs the steps of the pipeline type, apart from those OneView lets the pipeline leave out (see above).
+- The parameters of the job are the team's as well: `AGENT_NAME` as in the example, `RUN_EXTENDED_PIPELINE` for `runExtendedPipeline()`, and `DEPLOY_HIGHER_ENV` for `higherEnvironmentDeployment()`, which deploys only when it is ticked, as in the pipelines of the library, or when the call says `deployHigherEnv: true`. Before 2026-12-08 the step asked the release gate only and deployed without the tick.
 - Chapter 21 of the library documentation (`documentation.html`) describes every call, its parameters and its messages.
 
 ---
@@ -678,15 +761,15 @@ The corrections that BBH made while its projects ran the pipelines of the librar
 - **OIS host** is `qcoisapi.bbh.com`. BBH changed the host and the API key of the call that fetches the proxy password together, and the library carries the new key. OneView proposes the new host for a new installation; an installation that saved its Library defaults before keeps `oisapi.bbh.com` until the field is changed.
 - **Scan client download for Linux** and **for Windows** name SAClientUtil 8.0.1744, the version BBH runs. An installation that saved its Library defaults before still names 8.0.1646.
 
-### Settings OneView Cannot Set Yet:
-BBH also added settings of a service that the library reads from `devsecops_config.yaml`, in a run without a key, and for which OneView has no field yet (item 2.14 of `TODO.md`):
+### Settings of a Service Added at BBH:
+BBH also added settings of a service that the library reads from `devsecops_config.yaml`. Since 2026-12-08 OneView sets them as well (item 2.14 of `TODO.md`), so they work in a run with a key; a field left empty follows the Library defaults.
 
-| Setting | What it does | With a key today |
+| Setting | What it does | Where in the dialog of a service |
 |---|---|---|
-| `tests.unitTests.failPipelineOnTestFailure` | `true` stops the pipeline when the unit test command of a Gradle, Android or Maven service fails | The stage turns orange and the pipeline goes on; a pipeline built with `devSecOpsStepApi` stops with `failPipelineIfStepFail: true` |
-| `delivery.useProjectVersion` | `true` names the snapshot after the project version of `pom.xml` or of the Gradle build files | The snapshot is named `<BUILD_NUMBER>-<time>` |
-| `asoc.pollTimeoutMin`, `asoc.pollIntervalSec` | The wait for the SAST scan of one service | The wait of the Library defaults (50 minutes, every 30 seconds) |
-| `tools.sonar.qualityGate` of a service | Whether and how long the service waits for its quality gate | The values of the Library defaults (it waits, 5 minutes) |
-| `saClientUtil.Linux`, `saClientUtil.Windows` | Another scan client archive for one run | The scan client of the Library defaults |
-| `${GIT_BRANCH}` in `sast.scanName` | The branch of the build in the name of the SAST scan | The scan name accepts letters, digits, `.`, `_` and `-` only |
-| `delivery.enabled` | `false` switches the Nexus delivery off, the name BBH uses | *Disable Nexus Delivery*, which writes `delivery.nexusDeliveryEnabled: false` |
+| `tests.unitTests.failPipelineOnTestFailure` | `true` stops the pipeline when the unit test command of a Gradle, Android or Maven service fails; unticked, the stage turns orange and the pipeline goes on | *Unit tests and coverage*, **Stop the pipeline when the unit tests fail** (Gradle, Android and Maven only) |
+| `delivery.useProjectVersion` | `true` names the snapshot after the project version of `pom.xml` or of the Gradle build files instead of `<BUILD_NUMBER>-<time>` | *Deployment*, **Name the snapshot after the project version** (a Maven or Gradle service on virtual machines) |
+| `asoc.pollTimeoutMin`, `asoc.pollIntervalSec` | The wait for the SAST scan of one service | *AppScan SAST and DAST*, Advanced settings, **Longest wait for the SAST result (minutes)** and **Check for the SAST result every (seconds)**; empty, the Library defaults apply (50 minutes, every 30 seconds) |
+| `tools.sonar.qualityGate` of a service | Whether and how long the service waits for its quality gate | *SonarQube*, Advanced settings, **Wait for the quality gate** and **Longest wait for the quality gate (minutes)**; empty, the Library defaults apply (it waits, 5 minutes) |
+| `saClientUtil.Linux`, `saClientUtil.Windows` | Another scan client archive; the client is set up once per run, so the first service of the run decides | *AppScan SAST and DAST*, Advanced settings, **Scan client download for Linux** and **for Windows**; empty, the scan client of the Library defaults |
+| `${GIT_BRANCH}` in `sast.scanName` | The branch of the build in the name of the SAST scan, without `origin/` | *AppScan SAST and DAST*, Advanced settings, **SAST scan name**, which accepts `${GIT_BRANCH}` next to letters, digits, `.`, `_` and `-` |
+| `delivery.enabled` | `false` switches the Nexus delivery off, the name BBH uses | *Disable Nexus Delivery*, which writes `delivery.nexusDeliveryEnabled: false`; *Import config* ticks it for `delivery.enabled: false` |
