@@ -162,7 +162,6 @@ if [ "false" = "true" ]; then
     SCAN_DIR="$WORKSPACE"
     
 else    
-    # Prevent AppScan from automatically loading appscan-config.xml from the current directory.
     APPSCAN_CONFIG_ARGS=(-nc)
 
     echo "===== Create staged AppScan source directory ====="
@@ -383,7 +382,6 @@ if [ "false" = "true" ]; then
     SCAN_DIR="$WORKSPACE"
     
 else    
-    # Prevent AppScan from automatically loading appscan-config.xml from the current directory.
     APPSCAN_CONFIG_ARGS=(-nc)
 
     echo "===== Create staged AppScan source directory ====="
@@ -668,10 +666,8 @@ sh
 
             mkdir -p target/docker
 
-            # Copy application artifact    
             cp "$ART_FILE" target/docker/certscanner-api.jar
 
-            #Copy Dockerfile
             cp openshift/Dockerfile target/docker/Dockerfile
 
 

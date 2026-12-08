@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Fills or checks the tool folder of the test suite: a JDK 21, Groovy 2.4.21 and the jars of
-# Jenkins and of its script-security plugin. test/run-all.sh sources it; it also runs alone,
-# for example when the tool set of an agent image is built:
-#   DEVSECOPS_TOOLS=/opt/devsecops-library-tools bash test/setup-tools.sh
-# A complete folder is only read, so a read-only tool set works.
-# Optional addresses, each tried before the built-in one:
-#   DEVSECOPS_MAVEN_REPO    a Maven repository with the content of Maven Central
-#   DEVSECOPS_JENKINS_REPO  a Maven repository with the content of repo.jenkins-ci.org/releases
-#   DEVSECOPS_JDK_URL       a JDK 21 .tar.gz
-# DEVSECOPS_JDK_HOME is a JDK 21 installed on the agent, used instead of the one of the folder.
-# Sets TOOLS, LIBS, JENKINS_VERSION, SCRIPT_SECURITY_VERSION and DEVSECOPS_JDK.
 
 TOOLS="${DEVSECOPS_TOOLS:-$HOME/.cache/devsecops-library-tools}"
 JENKINS_VERSION="2.479.3"

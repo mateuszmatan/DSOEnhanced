@@ -1,15 +1,3 @@
-"""Turns the log of test/run-all.sh into a JUnit XML file for the CI build.
-
-One test suite per '=== title ===' section of the log. One test case per 'PASS  <name>' and
-'FAIL  <name>' line, the indented lines after a FAIL being its failure text, and one per
-'<NAME> CHECK|LINT|SCAN PASSED|FAILED|SKIPPED|REGENERATED' line of the static checks.
-REGENERATED counts as a failure, because the committed file did not match its source, and
-SKIPPED as skipped. A last test case test/run-all.sh fails unless the log ends with
-ALL CHECKS PASSED.
-
-Usage: python3 -I ci/junit.py <run-all.log> <junit.xml>
-"""
-
 import re
 import sys
 from xml.sax.saxutils import escape, quoteattr

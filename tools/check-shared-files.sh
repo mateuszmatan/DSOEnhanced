@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Checks that the files the three sources share are the same: DSOEnhanced on the branch
-# DSOEnhancedWithoutPortal, DSOEnhanced on main and ITSS COE OneView. The same file is in the
-# three sources. It compares this repository with each folder given, and never changes a file.
-#   In the three sources: TODO.md, docs/MANAGEMENT_OVERVIEW.md, the four docs/USER_GUIDE_* files,
-#   tools/render-user-guides.sh, tools/render_doc.py, tools/requirements-docs.txt and this file.
-#   Between the two library branches: ci/ and the scripts of the tests that ci/ runs.
-#   Between main and OneView: the three database configurations of the OneView tests.
-# With python3 and the markdown version of tools/requirements-docs.txt it also renders the
-# user guides of this repository again and compares them with their pages.
-# Usage: tools/check-shared-files.sh [--junit FILE] <folder> [<folder>...]
 cd "$(dirname "$0")/.." || exit 1
 junit=""
 if [ "${1:-}" = "--junit" ]; then

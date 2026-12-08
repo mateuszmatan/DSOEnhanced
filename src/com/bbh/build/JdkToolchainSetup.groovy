@@ -127,7 +127,6 @@ class JdkToolchainSetup implements Serializable {
                     JAVA_HOME_SELECTED=""
                     
                     if [[ $BUILD_SYSTEM == 'maven' ]]; then
-                         # Try maven.compiler.release
                         JAVA_VERSION="$(
                             sed -n \
                                 's:.*<maven.compiler.release>[[:space:]]*\\([^<]*\\)[[:space:]]*</maven.compiler.release>.*:\\1:p' \
@@ -135,7 +134,6 @@ class JdkToolchainSetup implements Serializable {
                             head -n 1
                         )"
          
-                        # Try java.version
                         if [ -z "$JAVA_VERSION" ] || echo "$JAVA_VERSION" | grep -q '\\${'; then
                             JAVA_VERSION="$(
                                 sed -n \
@@ -145,7 +143,6 @@ class JdkToolchainSetup implements Serializable {
                             )"
                         fi
          
-                        # Try maven.compiler.target
                         if [ -z "$JAVA_VERSION" ] || echo "$JAVA_VERSION" | grep -q '\\${'; then
                             JAVA_VERSION="$(
                                 sed -n \
@@ -155,7 +152,6 @@ class JdkToolchainSetup implements Serializable {
                             )"
                         fi
          
-                        # Try maven.compiler.source
                         if [ -z "$JAVA_VERSION" ] || echo "$JAVA_VERSION" | grep -q '\\${'; then
                             JAVA_VERSION="$(
                                 sed -n \
@@ -201,7 +197,6 @@ class JdkToolchainSetup implements Serializable {
                             )"
                         fi
          
-                        # Check gradle.properties as another source
                         if [ -z "$JAVA_VERSION" ] && [ -f "gradle.properties" ]; then
                             JAVA_VERSION="$(
                                 sed -nE \

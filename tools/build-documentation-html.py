@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Render documentation.confluence into documentation.html and documentation.md.
-
-documentation.confluence is the single source of the library documentation. It is
-written in Confluence wiki markup so that it can be pasted into Confluence without
-conversion; this script renders the same content as a standalone HTML page and as
-GitHub Flavored Markdown without raw HTML, which GitHub and Bitbucket display.
-
-    python3 tools/build-documentation-html.py                  writes both files
-    python3 tools/build-documentation-html.py --html <file>    writes only the HTML page there
-    python3 tools/build-documentation-html.py --md <file>      writes only the Markdown there
-    python3 tools/build-documentation-html.py <file>           as --html <file>, the former call
-"""
 import argparse
 import html
 import re
@@ -36,7 +24,6 @@ BLOCK_START = r'^(h[1-5]\.|\|\||\{code|\{info|\{note|\{warning|\{tip|\{anchor|--
 
 
 def split_row(line):
-    """The cells of a table row; a | inside a code span or a link does not end a cell."""
     holds = []
 
     def hold(match):
@@ -53,7 +40,6 @@ def split_row(line):
 
 
 def parse(lines):
-    """Split Confluence wiki markup into blocks that both renderers share."""
     blocks = []
     i = 0
     while i < len(lines):
@@ -133,7 +119,6 @@ def parse(lines):
 
 
 def chapters(lines):
-    """The title and the chapters, each cut at {anchor:chN} followed by h1. N. Title."""
     title = re.sub(r'^h1\.\s*', '', lines[0]).strip()
     found = []
     current = {'anchor': '', 'number': '', 'title': 'Contents', 'lines': []}
@@ -153,7 +138,6 @@ def chapters(lines):
 
 
 def held(text, rules, escape):
-    """Apply the inline rules in order; each match is held so later rules leave it alone."""
     holds = []
 
     def hold(markup):
@@ -167,8 +151,6 @@ def held(text, rules, escape):
         text = text.replace('\x00%d\x00' % index, holds[index])
     return text
 
-
-# ---------------------------------------------------------------- HTML
 
 def colour(code, language):
     if language in ('yaml', 'none', ''):
@@ -310,8 +292,6 @@ hr { border: none; border-top: 1px solid #e2e8f0; margin: 18px 0; }
 """ % (html.escape(title), html.escape(title), '\n'.join(sections))
 
 
-# ---------------------------------------------------------------- Markdown
-
 def md_escape(text):
     text = text.replace('\\', '\\\\')
     text = re.sub(r'([`*\[\]])', r'\\\1', text)
@@ -342,13 +322,11 @@ def md_cell(text):
 
 
 def md_guard(text):
-    """Keep a paragraph or list text from starting a block of its own."""
     text = re.sub(r'^(\d+)([.)])(\s)', r'\1\\\2\3', text)
     return re.sub(r'^([#>+=-])', r'\\\1', text)
 
 
 def plain(text):
-    """The text a reader sees, from which GitHub and Bitbucket derive the heading anchor."""
     text = re.sub(CODE, lambda m: m.group(1), text)
     text = re.sub(ANCHOR_LINK, lambda m: m.group(1), text)
     text = re.sub(URL_LINK, lambda m: m.group(1), text)
@@ -357,7 +335,6 @@ def plain(text):
 
 
 class Slugger:
-    """GitHub heading anchors: lower case, punctuation removed, spaces as hyphens, -1, -2 for repeats."""
 
     def __init__(self):
         self.seen = {}

@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Keeps documentation.html a faithful rendering of documentation.confluence, which is
-# the single source of the documentation and is written in Confluence wiki markup.
 cd "$(dirname "$0")/../.." || exit 1
 if ! command -v python3 > /dev/null 2>&1; then
   echo "DOCS HTML CHECK SKIPPED - python3 is required to render documentation.html"

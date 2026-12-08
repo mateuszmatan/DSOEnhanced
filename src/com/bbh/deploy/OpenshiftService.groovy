@@ -50,7 +50,6 @@ The parameter 'artifactName'        = ${artifactName}
             script.sh "find . -type f -name '${baseFileName}' -execdir mv -- '{}' '${artifactName}' ';'"
         }
         String addFileCopy = addFile.trim() ? """
-            #Copy additional files
             for full_path in ${addFile}; do
                 file_name="\${full_path##*/}"
                 cp "\${full_path}" ${buildContext}/\$file_name
@@ -65,10 +64,8 @@ The parameter 'artifactName'        = ${artifactName}
 
             mkdir -p ${buildContext}
 
-            # Copy application artifact    
             cp "\$ART_FILE" ${buildContext}/${artifactName}
 
-            #Copy Dockerfile
             cp ${dockerFilePath} ${buildContext}/Dockerfile
 
 ${addFileCopy}

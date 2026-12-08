@@ -239,7 +239,6 @@ if [ "${useAppScanConfig}" = "true" ]; then
     SCAN_DIR="\$WORKSPACE"
     
 else    
-    # Prevent AppScan from automatically loading appscan-config.xml from the current directory.
     APPSCAN_CONFIG_ARGS=(-nc)
 
     echo "===== Create staged AppScan source directory ====="

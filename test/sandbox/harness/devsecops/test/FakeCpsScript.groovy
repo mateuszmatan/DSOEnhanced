@@ -29,12 +29,6 @@ abstract class FakeCpsScript extends Script {
 
     def getScm() { this.@jenkins.scm }
 
-    // Mirrors UserDefinedGlobalVariable.getValue: a library global is instantiated once per
-    // *binding*, and every vars script owns a private binding. A script that reaches for another
-    // global therefore gets its own copy of it, never the one the Jenkinsfile holds. Globals that
-    // plugins contribute (env, openshift, ...) stay shared, because their getValue() reads the Run.
-    // A name that is neither a property nor a global is read from the environment of the step, as
-    // CpsScript does, so a variable that withCredentials binds reads as script.<variable>.
     Object getProperty(String name) {
         Map<String, Object> vars = this.@globals
         if (vars != null && vars.containsKey(name)) return vars.get(name)

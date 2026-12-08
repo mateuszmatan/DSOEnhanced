@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Fails when the working tree holds changes other than the example reports and the
-# <name>.actual.txt files of a failing scenario, and writes them to build/ci/changed-files.diff.
-# Usage: bash ci/generated-files.sh [repository folder]   (default: this repository)
 cd "${1:-$(dirname "$0")/..}" || exit 1
 mkdir -p build/ci
 changed="$(git status --porcelain --untracked-files=all | awk '

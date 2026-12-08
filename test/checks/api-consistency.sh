@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Checks every call made on a field, local variable, parameter or class of the
-# library: the method must exist and accept the number of arguments passed.
-# Groovy resolves such calls dynamically, so groovyc stays silent while the
-# Jenkins sandbox rejects them at runtime with an invokeMethod signature.
 cd "$(dirname "$0")/../.." || exit 1
 python3 - <<'PY' || exit 1
 import re, glob, sys

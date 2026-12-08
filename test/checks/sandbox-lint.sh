@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Fails when the library uses constructs that the Jenkins script sandbox rejects
-# unless an administrator approves the signature under In-process Script Approval.
 cd "$(dirname "$0")/../.." || exit 1
 FORBIDDEN='new (LinkedHashMap|LinkedHashSet|HashSet|ArrayList|TreeMap|BigInteger|BigDecimal|IllegalArgumentException|JsonSlurper|JsonSlurperClassic|JsonOutput|File|URL)\b'
 FORBIDDEN="$FORBIDDEN|JsonOutput\.|JsonSlurper"
@@ -22,9 +20,6 @@ if [ -n "$HITS" ]; then
 fi
 
 python3 - <<'PY' || exit 1
-# A static field of a library class is read through a synthetic getter, which the
-# sandbox rejects when the class initializer runs while the CPS engine serializes
-# the program. The library therefore declares no static fields at all.
 import re, glob, sys
 
 files = sorted(glob.glob('src/**/*.groovy', recursive=True)) + sorted(glob.glob('vars/*.groovy'))

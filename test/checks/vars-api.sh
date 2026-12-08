@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Checks that every method the pipelines call on the shared vars exists, and that
-# each entry point declares the stages it must run. Groovy resolves these calls
-# dynamically, so neither groovyc nor the sandbox lint sees a typo here.
 cd "$(dirname "$0")/../.." || exit 1
 python3 - <<'PY' || exit 1
 import re, glob, sys, os
@@ -26,8 +23,6 @@ for f in sorted(glob.glob('vars/*.groovy')):
                             "fill a second copy of the state and the report would stay empty"
                             % (f, src[:m.start()].count('\n') + 1, m.group(1)))
 
-# devSecOpsSteps reaches the library through the instance it is handed, so those calls are checked
-# against the same API surface as the direct devSecOpsApi.* calls of the entry points.
 steps_src = open('vars/devSecOpsSteps.groovy').read()
 for m in re.finditer(r'\bapi\.(\w+)\s*\(', steps_src):
     if m.group(1) not in api:
@@ -43,7 +38,6 @@ build = 'Build artifact'
 security = [monitor, build, 'Static analysis', 'Unit tests', 'Dependencies scan (Nexus IQ)',
             'SAST - Static Application Security Tests - HCL AppScan', 'SCA (SonarQube)',
             'Nexus delivery (Static analysis passed)']
-# The full pipeline deploys the artifact it has just built, so only the extended pipeline downloads it from Nexus.
 pull = 'Download artifacts from Nexus Repo'
 extended = [monitor, pull, 'Lower test region deployment', 'Dynamic analysis', 'Regression tests (>60% user stories coverage)',
             'Smoke tests', 'Performance tests', 'DAST - Dynamic Application Security Tests - HCL AppScan',
