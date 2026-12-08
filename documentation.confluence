@@ -61,7 +61,7 @@ The library executes the following pipeline automatically when you call {{devSec
 |3|Dependencies scan (Nexus IQ)|Dependency scan, an orange stage on a policy violation and an automatic GoldenFix pull request|
 |4|SAST – HCL AppScan|Static Application Security Testing: compile, IRX archive and scan, queued per project|
 |5|SCA (SonarQube)|Static code analysis and quality gate|
-|6|Nexus delivery (static analysis passed)|Publish the snapshot artifact, even when an earlier stage is orange, unless {{delivery.nexusDeliveryEnabled}} (or {{deploy.<target>.rd.nexusDeliveryEnabled}}) is false for the service|
+|6|Nexus delivery (static analysis passed)|Publish the snapshot artifact, even when an earlier stage is orange, unless {{delivery.nexusDeliveryEnabled}} or {{deploy.<target>.rd.nexusDeliveryEnabled}} is false for the service, or {{delivery.enabled}} in a run without a key|
 |7|Lower test region deployment|Deploy to the lower test region: VM with UrbanCode Deploy ({{devSecOpsPipeline}} and {{devSecOpsExtendedPipeline}}), or OpenShift|
 |8|Regression tests|Trigger regression jobs, at least one job must be configured|
 |9|Smoke tests|Trigger smoke jobs, at least one job must be configured|
@@ -84,6 +84,8 @@ The library ships five entry points. They share the same services, thresholds, r
 |{{devSecOpsExtendedPipeline}}|RD deployment, regression, smoke, performance, DAST, release delivery, QC deployment; it has no Node.js build stage and builds nothing: its release delivery publishes the files of the security pipeline, and a .NET service is not required there|Downstream of the security pipeline, which its pipeline key names; it inherits the release verdict through the copied {{release-gate.json}}|
 |{{devSecOpsSASTScanningPipeline}}|Monitor sources, the artifact build with the optional Node.js build, and SAST|A job that executes the AppScan static scan only; its report contains the SAST stage and the SAST findings|
 |{{devSecOpsNexusIqGoldenFixPipeline}}|Monitor sources, the optional Node.js build, artifact build and Nexus IQ with GoldenFix|A job that checks the dependencies of the built artifact and raises the GoldenFix pull request with the safe versions; its report contains the Nexus IQ stage, the Nexus IQ findings and the GoldenFix card|
+
+A team that needs another order of the stages, fewer stages, or stages of its own between them builds its pipeline from the same stage methods with {{devSecOpsStepApi}}: one call per step, each with the pipeline key ([a pipeline of your own design|#ch21]).
 
 After all stages, the library always:
 * Generates an HTML pipeline report with the stage flow, vulnerability counts, policy status, SonarQube badges and coverage, with a row for every coverage report
@@ -230,6 +232,10 @@ h3. Configuration from OneView
 
 Every setting of a pipeline lives in OneView. ITSS COE OneView is the portal of the ITSS Center of Excellence at BBH: it joins the areas DevSecOps, QA and Agile in one place, and the library talks to its DevSecOps area, which holds the products, the pipelines and the pipeline keys and renders the configuration every build reads. A Jenkinsfile names only the pipeline key the portal issued for the service; at the start of every build the library asks the portal for the configuration of that key over HTTPS, read only. Invalidating a key in the portal stops every pipeline that uses it. The console, the report header and the metrics record which configuration a build used: the key hint, when the portal rendered it and a sha256 hint. A Jenkinsfile without a key still works as before the portal: the library then reads {{devsecops_config.yaml}}, or {{config.yaml}} when there is none, from the repository, with the library's own copy of the thresholds (see [How a pipeline reads its configuration|#ch4]). Such a build is not stopped by invalidating a key; {{DSO_REQUIRE_PIPELINE_KEY}} makes a key required.
 
+h3. A pipeline of your own design
+
+A team whose delivery flow does not fit one of the five pipelines writes its own declarative pipeline and calls the steps of the library one by one through {{devSecOpsStepApi}}: the stages in its own order, with its own stages between them, and each step of the library running as it does in the five pipelines, with the same thresholds, report, release gate and metrics. Every call carries the pipeline key, and the library asks OneView for the key again before the step, so a key that is invalidated stops such a pipeline at its next step. By default a step behaves as in the five pipelines, an orange stage and a pipeline that goes on; {{failPipelineIfStepFail: true}} on a call stops the pipeline when a stage of that step is not green ([the API reference|#ch21]).
+
 h3. Nothing stops silently
 
 Every stage runs on every build. A stage that breaks the policy is marked *orange* ({{WARN}}), the build becomes {{UNSTABLE}}, and the pipeline carries on so that one run surfaces every problem instead of stopping at the first. What a finding blocks is the *release*, not the run.
@@ -346,6 +352,7 @@ DevSecOpsJenkinsLibrary/           <- library repository root
 │   ├── devSecOpsSASTScanningPipeline.groovy      <- entry point: SAST only
 │   ├── devSecOpsNexusIqGoldenFixPipeline.groovy  <- entry point: build, Nexus IQ and the GoldenFix pull request
 │   ├── devSecOpsSteps.groovy      <- one method per stage, included by every entry point
+│   ├── devSecOpsStepApi.groovy    <- the step API of a pipeline that a team designs: one call per step, each with the pipeline key
 │   └── devSecOpsApi.groovy        <- composition root: builds every service and exposes the helper methods
 ├── src/com/bbh/
 │   ├── core/                               <- the domain core, no Jenkins plugin knowledge
@@ -423,6 +430,7 @@ DevSecOpsJenkinsLibrary/           <- library repository root
 │   └── sandbox/                   <- the library running under the real Jenkins script sandbox
 └── examples/
     ├── CertScanner/               <- a complete two project example: the Jenkinsfile with two pipeline keys
+    ├── CustomPipeline/            <- a pipeline of a team's own design: the Jenkinsfile built with devSecOpsStepApi
     ├── pull-request-comments.md   <- examples of the comments the pipeline writes into a pull request
     └── reports/                   <- generated demo reports, one HTML page per pipeline and outcome
 {code}
@@ -492,7 +500,7 @@ With a pipeline key, the OneView integration keeps every stage, scanner, deploym
 # With a key, a failure before {{pipeline {}}} (no key, a bad, unknown or invalidated key, a type or product mismatch, an unreachable portal) ends the build without a report, {{release-gate.json}} or InfluxDB point. {{build_duration}} and the DORA duration include the read.
 # The archived run-state file is {{pipeline-config.yaml}}, not {{config.yaml}}; the first extended build after the cutover needs one security build made by the new library.
 # The extended pipeline uses the services of its own key plus the run-time tags of the security build, not the whole {{config.yaml}} the security build archived.
-# Keys the portal does not model are gone from {{getCFG()}}, such as custom keys a team added to {{config.yaml}}. {{tests.<suite>.defaults}}, test jobs given as a bare URL and {{urls}} lists are expanded into jobs when a service is migrated. {{jobs[].auth}} maps other than credential IDs, OpenShift {{appName}}, {{imageNamespace}}, {{cluster}} and {{credentialsId}} (read only by the unused {{nexusDelivery}} method) and the keys no code reads ({{asoc.keySecret}}, {{sca.scanName}}, {{dast.scanName}}, {{build.maven.javaPath}}) are not modelled. {{jenkins.pipeline.extendedPipeline}} is in the documents of security pipelines only, so a custom Jenkinsfile that calls {{devSecOpsApi.runExtendedPipeline()}} configures itself with the key of the security pipeline.
+# Keys the portal does not model are gone from {{getCFG()}}, such as custom keys a team added to {{config.yaml}}. {{tests.<suite>.defaults}}, test jobs given as a bare URL and {{urls}} lists are expanded into jobs when a service is migrated. {{jobs[].auth}} maps other than credential IDs, OpenShift {{appName}}, {{imageNamespace}}, {{cluster}} and {{credentialsId}} (read only by the unused {{nexusDelivery}} method) and the keys no code reads ({{asoc.keySecret}}, {{sca.scanName}}, {{dast.scanName}}, {{build.maven.javaPath}}) are not modelled. {{jenkins.pipeline.extendedPipeline}} is in the documents of security pipelines only, so a custom Jenkinsfile that calls {{devSecOpsApi.runExtendedPipeline()}} configures itself with the key of the security pipeline. The settings that BBH added to the library without the portal are not modelled yet either: {{delivery.enabled}}, {{delivery.useProjectVersion}}, {{tests.unitTests.failPipelineOnTestFailure}}, {{saClientUtil}}, {{asoc.pollTimeoutMin}}, {{asoc.pollIntervalSec}}, {{tools.sonar.qualityGate}} of a service and {{${GIT_BRANCH}}} in {{sast.scanName}} work in a run without a key only, from {{devsecops_config.yaml}} ([the configuration reference|#ch16]).
 # With a key, selecting projects through {{PROJECT_NAMES}} or {{PROJECT_NAME}} is gone; without a key it works as before the portal.
 # Messages that named {{config.yaml}} or {{defaults.yaml}} now name OneView, also where they reach the report, {{release-gate.json}} and InfluxDB. A {{securityPipeline}} in the Jenkinsfile of a full, security or SAST pipeline with a key is ignored, which shows the Nexus IQ and SonarQube summary rows it used to hide.
 # Nexus IQ report links appear for every service, because the Nexus IQ server address is one of the Library defaults; GoldenFix stays governed by its own switch per service.
@@ -603,7 +611,7 @@ h3. Jenkins global configuration
 
 ||Credential ID||Type||Used for||
 |{{nexusiqP}}|Username/Password|Nexus IQ authentication (also used by GoldenFix to read reports and remediation versions)|
-|{{asoc.token}} of the library defaults, otherwise a credential named like {{asoc.keyId}} of the library defaults|Secret text|The API key secret of the functional AppScan on Cloud user, for the SAST and DAST sign-in of every service; ITSS COE OneView stores only the application ID ({{appId}}) of a service|
+|{{asoc.token}} of the library defaults, otherwise a credential named like {{asoc.keyId}} of the library defaults|Secret text; Username with password when {{asoc.credentialsType}} of the library defaults is {{usernamePassword}}|The API key secret of the functional AppScan on Cloud user, for the SAST and DAST sign-in of every service; ITSS COE OneView stores only the application ID ({{appId}}) of a service. A Username with password credential holds the Key ID as the user name and the key secret as the password, and {{asoc.keyId}} is then not read|
 |{{tools.sonar.badgeCredentialsId}} of the service (optional)|Secret text|The SonarQube badge token for the badges in the report|
 |{{scm.bitbucket.credentialsId}}|Username/Password (or Secret text with {{authType: bearer}})|GoldenFix: push of branch {{GoldenFix-YYYYMMDDHHMM}}, pull request creation and comments on the pull request (repository write permission)|
 |{{build.node.npmrcCredentialsId}} of the service or of the Library defaults (optional)|Secret file|An {{.npmrc}} for the Node.js build and the npm pre-check of GoldenFix, bound as {{NPM_CONFIG_USERCONFIG}}|
@@ -826,7 +834,9 @@ All of these run inside the BBH network. You need an account or an entry in each
 
 h3. How AppScan is reached
 
-AppScan is outside the BBH network, so the pipeline goes through the BBH proxy {{tstproxy.bbh.com:9090}} using the dedicated service account {{PROXY_ASOCJenk}}. The pipeline obtains that account's password at run time from OIS ({{oisapi.bbh.com}}) using a certificate and the internal helper scripts.
+AppScan is outside the BBH network, so the pipeline goes through the BBH proxy {{tstproxy.bbh.com:9090}} using the dedicated service account {{PROXY_ASOCJenk}}. The pipeline obtains that account's password at run time from OIS using a certificate and the internal helper scripts. The OIS host is the field *OIS host* of the Library defaults of OneView ({{platform.oisHost}}); when that field is empty, and in a run without a key, it is {{qcoisapi.bbh.com}}, the host whose API key the library carries. BBH moved the call to that host and changed the API key with it, so an *OIS host* that still names {{oisapi.bbh.com}} is to be changed to {{qcoisapi.bbh.com}} in OneView. {{platform.oisHost}} must be a host name; otherwise the AppScan setup ({{appscanSetup()}}) stops with "[APPSCAN] platform.oisHost '<host>' of OneView is not a host name".
+
+The AppScan client SAClientUtil, which prepares the IRX archives, is downloaded from the address in {{SA_LINUX_URL}} on Linux and macOS agents and in {{SA_WIN_URL}} on Windows agents: a value of the agent or Jenkins environment first, then the fields *Scan client download for Linux* and *Scan client download for Windows* of the Library defaults of OneView, then the address the library carries, SAClientUtil 8.0.1744 in the BBH Nexus. The address of the Linux archive that the library carries holds {{%09}} twice: the folder and the file of SAClientUtil 8.0.1744 were stored in the BBH Nexus with a tab before the version, and the address names them as they are stored. On Linux and macOS agents the archive is downloaded with {{curl -k}}, so the certificate of the Nexus is not checked for it. In a run without a key, {{saClientUtil.Linux}} and {{saClientUtil.Windows}} of the first service of the run replace both addresses for that run, also when the environment sets {{SA_LINUX_URL}} or {{SA_WIN_URL}}.
 
 *An application team configures none of this.* The certificates and scripts are maintained by the DevSecOps platform team and are deliberately not stored in the library repository. If an agent cannot reach AppScan, this is the item to escalate to that team, quoting the agent label.
 
@@ -2852,6 +2862,7 @@ h3. Files
 
 ||File||Purpose||
 |{{CertScanner/Jenkinsfile}}|Loads the library and calls the full pipeline with the keys of both services|
+|{{CustomPipeline/Jenkinsfile}}|A pipeline of a team's own design, built with {{devSecOpsStepApi}}: the steps of the library called one by one with the pipeline key, a stage of the team between them, and a static analysis that stops the build when it is not green|
 
 The configuration of both services lives in ITSS COE OneView, whose demo product CertScanner reproduces it. The former {{config.yaml}} of the example is kept as a test fixture, {{test/fixtures/CertScanner/config.yaml}}, and the test suite proves that the portal documents load the same configuration. Committed as {{devsecops_config.yaml}} or {{config.yaml}} next to a Jenkinsfile without a key, it runs the example without the portal.
 
@@ -2893,6 +2904,10 @@ A separate job that only builds the artifacts, checks their dependencies with Ne
 devSecOpsNexusIqGoldenFixPipeline(pipelineKeys: ['<nexusiq key of gui>', '<nexusiq key of backend-api>'])
 {code}
 
+h3. A pipeline of your own design
+
+When none of the five entry points fits, {{CustomPipeline/Jenkinsfile}} is the pattern to start from. It reads the configuration of its pipeline key once, declares its own stages, and calls one step of the library in each: {{monitorSources}}, {{buildArtifacts}}, {{staticAnalysis}}, {{nexusSnapshotDelivery}}, {{lowerRegionDeployment}}, {{dynamicAnalysis}}, {{nexusReleaseDelivery}} and, in {{post}}, {{finish}}. Between the build and the static analysis it runs a check of the team. [The API reference|#ch21] shows the file and explains every call; the test suite runs the file as it is.
+
 h3. What the thresholds are
 
 Nothing in these files or in the settings of a service sets a security threshold or a coverage minimum. Both come from the Library defaults of OneView and cannot be changed by a project. A violation colours the stage orange, the pipeline keeps running, and the Nexus release plus the QC deployment stay blocked.
@@ -2920,7 +2935,7 @@ h3. Demo reports
 {anchor:ch16}
 h1. 16. Configuration Reference: ITSS COE OneView
 
-ITSS COE OneView publishes one document per pipeline key with four parts: {{pipeline}} (type, product, agent labels, the linked security job), {{platform}} (AppScan, proxy and Nexus addresses, the iOS build agent), {{defaults}} (the Library defaults) and {{projects}}, the settings of the service. You edit the settings in the portal; with a key there is no file in the repository. Without a key the {{projects}} part below is the content of {{devsecops_config.yaml}} (else {{config.yaml}}) at the root of the repository. Below is the {{projects}} part with every key the library reads and its default. A key the portal does not model is not available (see [Differences from config.yaml|#ch4]).
+ITSS COE OneView publishes one document per pipeline key with four parts: {{pipeline}} (type, product, agent labels, the linked security job), {{platform}} (AppScan, proxy and Nexus addresses, the iOS build agent), {{defaults}} (the Library defaults) and {{projects}}, the settings of the service. You edit the settings in the portal; with a key there is no file in the repository. Without a key the {{projects}} part below is the content of {{devsecops_config.yaml}} (else {{config.yaml}}) at the root of the repository. Below is the {{projects}} part with every key the library reads and its default. A key the portal does not model is not available (see [Differences from config.yaml|#ch4]). The keys marked _a run without a key_ are such keys: the library reads them from {{devsecops_config.yaml}}, and OneView has no field for them yet.
 
 {code:yaml}
 projects:
@@ -2936,6 +2951,11 @@ projects:
     includedDirs: ""                 # optional: comma separated folders to scan (SAST)
     excludedDirs: ""                 # optional: comma separated folders to skip (SAST)
 
+    # saClientUtil:                  # a run without a key, read from the first service of the run: the SAClientUtil archive of the run;
+    #                                # wins over SA_LINUX_URL and SA_WIN_URL
+    #   Linux:   "https://tools.bbh.com/nexus/repository/releases/com/bbh/appscan/SAClientUtil/<folder>/<archive>.zip"
+    #   Windows: "https://tools.bbh.com/nexus/repository/releases/com/bbh/appscan/SAClientUtil/<folder>/<archive>.zip"
+
     jenkins:
       pipeline:
         extendedPipeline: ""         # security pipeline only: the extended job named in OneView, started when RUN_EXTENDED_PIPELINE is selected
@@ -2947,6 +2967,8 @@ projects:
       doCompile:   true              # compile the project before the IRX is generated (npm, pip, iOS and Flutter have no compile step)
       sourceCodeOnly: false          # true: -sco, no compiled classes in the IRX
       useAppScanConfig: false        # true: use appscan-config.xml from the repository
+      pollTimeoutMin:  50            # a run without a key: minutes to wait for the SAST scan of this service [default: sast.pollTimeoutMin of the library defaults]
+      pollIntervalSec: 30            # a run without a key: seconds between two status polls of that scan [default: sast.pollIntervalSec of the library defaults]
       gradle:                        # optional compile command for the IRX of a Gradle or Android service; the build section is used when absent
         tasks: ['classes', 'testClasses']
       maven:
@@ -2956,7 +2978,8 @@ projects:
         flags: ['--changelog-file=src/main/resources/changelog.xml']
 
     sast:
-      scanName:    ""                # optional: name of the SAST scan in AppScan, sanitised [default: <tools.sonar.projectName or service>-sast]
+      scanName:    ""                # optional: name of the SAST scan in AppScan, sanitised [default: <tools.sonar.projectName or service>-sast];
+                                     # a run without a key: ${GIT_BRANCH} in it becomes the branch of the build without origin/
 
     staticAnalysis:                  # with a key: the Library defaults checkbox, for every service
       parallel:    true              # unit tests, Nexus IQ, SAST and SonarQube at the same time; false in any service of the run: one after another
@@ -2988,6 +3011,9 @@ projects:
         badgeToken:       ""         # the badge token itself, for the SonarQube badges in the HTML report
         addBadges:        false      # add the badges to the build description
         fullBadges:       false      # all badges instead of the quality gate badge only
+        qualityGate:                 # a run without a key: the quality gate of this service [default: tools.sonar.qualityGate of the library defaults]
+          waitForQualityGate: true   # false: the stage does not wait for the quality gate of this service
+          timeoutMinutes:     5      # minutes the stage waits for the quality gate
         liquibase:                   # optional sonar-scanner flags, folder and environment when buildTool: liquibase
           flags: ['-Dsonar.plsql.file.suffixes=.sql,.pks,.pkb']
           sources:    ""             # -Dsonar.sources [default: tools.sonar.sources, else . inside dir, else build.liquibase.dir or sourceDir]
@@ -3026,7 +3052,8 @@ projects:
         flags:    ['--changelog-file=src/main/resources/changelog.xml']   # [default from the auto-resolve: --changelog-file= of the changelog it finds; none with a database block]
         dir:      ""                 # optional subdirectory to run liquibase in
         env: {}                      # optional environment variables
-      node:                          # optional Node.js build, stage 0, before the Gradle or Maven build
+      node:                          # optional Node.js build, stage 0, before the Gradle or Maven build; with enabled: true the Gradle or Maven
+                                     # build and the unit test command of the service also run with this Node.js, env and registry
         enabled:          false      # true: build this service with Node.js first [default: false]
         dir:              ""         # folder with package.json, relative to the workspace [default: the workspace]
         commands:         ['npm ci', 'npm run build']   # one shell command per entry, run in order (sh, bat on Windows)
@@ -3035,7 +3062,7 @@ projects:
         env: {}                      # environment variables of the commands, e.g. NODE_OPTIONS: "--max-old-space-size=4096"
         registry:         ""         # exported as npm_config_registry unless an .npmrc credentials ID is set; wins over the registry line of an .npmrc in the repository [Library default]
         npmrcCredentialsId: ""       # Jenkins Secret file with an .npmrc, bound as NPM_CONFIG_USERCONFIG [Library default]
-        timeoutMin:       30         # minutes for all commands of the service together
+        timeoutMin:       30         # minutes for all commands of the service together; also for its Gradle or Maven build, and for its unit test command
         nexusIqScan:      true       # false: <dir>/package-lock.json is not added to the Nexus IQ scan patterns
 
     database:                        # buildTool: liquibase, where changelogFile switches the database block on, and buildTool: sql (chapter 14)
@@ -3071,7 +3098,11 @@ projects:
         credentialsId: ""
 
     delivery:                        # Nexus snapshot delivery of stage 6, the download of the extended pipeline and the release of stage 12 (deployTarget: vm)
-      nexusDeliveryEnabled: true     # false: stage 6 publishes nothing and the extended pipeline downloads nothing [default: deploy.<target>.rd.nexusDeliveryEnabled, then true]
+      nexusDeliveryEnabled: true     # false: stage 6 publishes nothing and the extended pipeline downloads nothing; the delivery is also off when
+                                     # deploy.openshift.rd.nexusDeliveryEnabled or deploy.vm.rd.nexusDeliveryEnabled is false [default: true]
+      enabled:              true     # a run without a key: false is the same switch under another name [default: true]
+      useProjectVersion:    false    # a run without a key: true names the snapshot of stage 6 after the project version of pom.xml, or of build.gradle,
+                                     # build.gradle.kts or gradle.properties, instead of <BUILD_NUMBER>-<time> [default: false]
       push:
         maven:                       # buildTool: maven, npm or pip - one deploy-file upload, every file with its own classifier
           goals: ['deploy:deploy-file']
@@ -3128,8 +3159,8 @@ projects:
                                      # version instead of a catalog version comes on top
         timeoutMinutes: 20           # for each check, that is each kind of manifest and folder
         commands:                    # replaces the default check of one ecosystem; runs in the folder of the check
-          maven:  ""                 # [default: mvn -B -q test]
-          gradle: ""                 # [default: ./gradlew --no-daemon --console=plain test, or gradle without a wrapper]
+          maven:  ""                 # [default: mvn -B -q test, with the mvn of build.maven.mvnPath when the service sets it]
+          gradle: ""                 # [default: sh ./gradlew --no-daemon --console=plain test, or gradle without a wrapper]
           npm:    ""                 # [default: npm ci --ignore-scripts, or npm install --ignore-scripts without a lock file, then npm test]
           pip:    ""                 # [default: pip install -r <file> (or . for pyproject.toml) in a temporary venv, then pytest]
           pub:    ""                 # [default: flutter pub get and flutter test, or dart for a Dart package]
@@ -3154,6 +3185,8 @@ projects:
         rootDir:           "."       # Maven: root of the module scan for surefire reports
         reportOutDir:      "surefire-reports"   # Maven: collected surefire reports
         allowEmptyResults: false     # Maven: accept a module without test results
+        failPipelineOnTestFailure: false   # a run without a key; Gradle, Android and Maven: true stops the pipeline when the unit test command fails
+                                     # [default: false, the stage turns orange]
       smoke:
         maxParallel: 20              # optional per-stage override
         jobs:                        # OneView stores every job with its own settings
@@ -3211,7 +3244,7 @@ projects:
                   versionProperties:   ""
                   versionDescription:  ""
         rd:                          # lower test environment over SSH (deployRD() of a custom pipeline)
-          nexusDeliveryEnabled: true # false: stage 6 does not publish this service to Nexus; delivery.nexusDeliveryEnabled wins when set
+          nexusDeliveryEnabled: true # false: stage 6 does not publish this service to Nexus, also when delivery.nexusDeliveryEnabled is true
           host:         ""
           user:         "taadmin"
           deployDir:    ""           # remote directory for deployment scripts
@@ -3225,7 +3258,7 @@ projects:
           versionFile:  "scripts/deployment/version.properties"
       openshift:                     # used when deployTarget: openshift
         rd:
-          nexusDeliveryEnabled: true # false: stage 6 builds and publishes no image of this service; delivery.nexusDeliveryEnabled wins when set
+          nexusDeliveryEnabled: true # false: stage 6 builds and publishes no image of this service, also when delivery.nexusDeliveryEnabled is true
           buildTag:           ""     # the image tag RD, and QC without its own buildTag, deploy when nexusDeliveryEnabled is false; a region without a tag is skipped as not required
           projectBuildR:      ""     # namespace where the image is built
           buildConfigPath:    ""     # BuildConfig template in the repository
@@ -3323,6 +3356,11 @@ h3. Which fields are required
 ||Field||Required||Notes||
 |{{asoc.keyId}}|NO, library defaults only|The key ID of the functional AppScan on Cloud user in {{resources/com/bbh/devsecops/defaults.yaml}}; a value of a service is ignored with a warning, SAST and DAST stop with a message while the defaults hold none|
 |{{asoc.token}}|NO, library defaults only|Secret text credential with the key secret of the functional user, in the library defaults; without it the credential named like {{asoc.keyId}} is used; a value of a service is ignored with a warning|
+|{{asoc.credentialsType}}|NO, library defaults only (default {{secretText}})|{{secretText}}: {{asoc.keyId}} and a Secret text credential with the key secret. {{usernamePassword}}: the credential named in {{asoc.token}} is a Username with password that holds the Key ID and the key secret, and {{asoc.keyId}} is not read. Another value stops the sign-in of SAST and DAST with "Unsupported credentials type '<value>'. Supported values: usernamePassword, secretText." It is a value of {{resources/com/bbh/devsecops/defaults.yaml}} of the library, with a key and without one, like the key itself|
+|{{asoc.pollTimeoutMin}}, {{asoc.pollIntervalSec}}|NO; a run without a key only|The wait for the SAST scan of the service, in minutes, and the seconds between two status polls. Without them, and for every service of a run with a key, {{sast.pollTimeoutMin}} and {{sast.pollIntervalSec}} of the Library defaults (50 and 30)|
+|{{saClientUtil.Linux}}, {{saClientUtil.Windows}}|NO; a run without a key only|The address of another SAClientUtil archive, read from the first service of the run when the AppScan client is set up; it wins over {{SA_LINUX_URL}} and {{SA_WIN_URL}}. With a key the address is the field *Scan client download for Linux* or *for Windows* of the Library defaults of OneView ([How AppScan is reached|#ch6])|
+|{{tools.sonar.qualityGate}}|NO; a run without a key only|{{waitForQualityGate}} and {{timeoutMinutes}} of the service. Without them, and for every service of a run with a key, the values of the Library defaults ({{true}} and 5). {{waitForQualityGate: false}} leaves the quality gate of the service out of the SonarQube stage, which then checks the vulnerability counts only|
+|{{tests.unitTests.failPipelineOnTestFailure}}|NO (default {{false}}); a run without a key only|{{true}}: a unit test command of a Gradle, Android or Maven service that fails stops the pipeline, after the stage recorded the reason; {{false}}: the stage turns orange and the pipeline goes on. With a key, a pipeline built with {{devSecOpsStepApi}} stops after its unit tests with {{failPipelineIfStepFail: true}} ([the API reference|#ch21])|
 |{{appId}}|YES|Needed for AppScan SAST and DAST. When multiple services within the same repository share the same appId, SAST executes only once: subsequent services skip duplicate IRX preparation and queueing, and reuse the completed scan and findings.|
 |{{tools.sonar.projectKey}}|Auto-resolved|When omitted, automatically synthesizes standard configuration with {{com.bbh:<projectName>}}, multi-module discovery, and active branch pinning. When multiple services within the same repository share the same projectKey, analysis executes once and results are reused.|
 |{{tools.nexusIq.application}}|Recommended; YES with {{scanPatterns}} for {{devSecOpsNexusIqGoldenFixPipeline}}|Nexus IQ scan is skipped silently without it; the Nexus IQ GoldenFix pipeline stops at the start without it. When multiple services within the same repository share the same application, evaluation executes once and results are reused.|
@@ -3331,7 +3369,8 @@ h3. Which fields are required
 |{{deploy.vm.dod}}|Only if {{deployTarget: vm}} and you use {{devSecOpsPipeline}}|The lower test region deployment of the full pipeline uses UrbanCode Deploy|
 |{{deploy.vm.rd}}, {{deploy.vm.qc}}|Only if {{deployTarget: vm}}|SSH deployment of the extended pipeline and of the QC stage|
 |{{deploy.openshift.*}}|Only if {{deployTarget: openshift}}|Auto-detected when container files or manifests are found; {{appName}} and {{artifactName}} are required as well|
-|{{delivery.nexusDeliveryEnabled}}|NO (default {{true}})|{{false}}: stage 6 publishes nothing for the service and the extended pipeline downloads nothing; wins over {{deploy.<target>.rd.nexusDeliveryEnabled}}, which is read without it|
+|{{delivery.nexusDeliveryEnabled}}|NO (default {{true}})|{{false}}: stage 6 publishes nothing for the service and the extended pipeline downloads nothing; OneView renders a service whose Nexus delivery is switched off this way. {{deploy.openshift.rd.nexusDeliveryEnabled: false}} and {{deploy.vm.rd.nexusDeliveryEnabled: false}} do the same, and so does {{delivery.enabled: false}} in a run without a key: the delivery is on only while none of the four is {{false}}, and the console names the one that switched it off|
+|{{delivery.enabled}}, {{delivery.useProjectVersion}}|NO; a run without a key only|{{delivery.enabled: false}} switches the Nexus delivery of the service off. {{delivery.useProjectVersion: true}} in the first service that stage 6 delivers names the snapshot of the run after the project version of that service instead of {{<BUILD_NUMBER>-<time>}}, see [Stages 6-10|#ch17]; Maven and Gradle only|
 |{{delivery.push.maven}}|Only if {{deployTarget: vm}} and {{buildTool: maven}}, {{npm}} or {{pip}}|Snapshot upload with {{goals}} (e.g. {{deploy:deploy-file}}) and {{flags}}; {{artifacts}} lists globs, and every file is uploaded under the one snapshot version of the run with the classifier of its entry or, without it, its file name without the extension. An npm or pip service uploads its package file this way, for example {{dist/*.tgz}} or {{dist/*.whl}}; without the block it is not required in stage 6|
 |{{delivery.push.gradle}}|Only if {{deployTarget: vm}} and {{buildTool: gradle}}|Snapshot upload with {{maven-publish}}, run by the Gradle wrapper of the service on a project the library writes to the temporary folder of the build: {{group}}, {{artifact}}, {{repositoryUrl}} and {{artifacts}} as for Maven; without {{artifacts}} the service is not required in stage 6|
 |{{delivery.pull}}|Only for the extended pipeline|The download of the snapshot of the security run into {{outputDirectory}} (default {{downloaded-artifacts}}): {{maven}} with {{goals}} (e.g. {{maven-dependency-plugin:get}}), {{flags}} and {{artifacts}} plus {{group}} and {{artifact}}, or {{gradle}} with {{group}}, {{artifact}}, {{repositoryUrl}} and {{artifacts}}; each artifact is named by its file name, and the classifier is its name without the extension unless the entry sets one|
@@ -3486,7 +3525,7 @@ Performs, once per project:
 * Runs the unit tests with the command of {{tests.unitTests}} on the artifact that the Jenkins stage *Build artifact* built before with the command of the {{build}} section, with Visual Studio {{.trx}} / JUnit XML results for C#/.NET, then reads every JaCoCo, OpenCover, Cobertura and LCOV coverage report of the project (see *Coverage reports* below)
 * Compares the line coverage of that project, the mean of its reports, with {{coverage.minLine}} of the Library defaults in OneView (60 %)
 
-The stage never fails the pipeline. Below the required value the stage turns *orange*, the report box of that project shows the measured value next to the required one, and the reason states that the step failed and that the Nexus release and the QC deployment are blocked until the coverage is raised. A missing coverage report is treated the same way, because the required level cannot be proven. A failing test run is also caught: the stage turns orange with the exit code as the reason, the coverage of the reports that were produced is still evaluated, and Nexus IQ, SAST, SonarQube, the snapshot delivery and the RD deployment still run. The required value shown in the report is always the one from the Library defaults, so changing it there changes both the check and the report.
+By default the stage never fails the pipeline. Below the required value the stage turns *orange*, the report box of that project shows the measured value next to the required one, and the reason states that the step failed and that the Nexus release and the QC deployment are blocked until the coverage is raised. A missing coverage report is treated the same way, because the required level cannot be proven. A failing test run is also caught: the stage turns orange with the exit code as the reason, the coverage of the reports that were produced is still evaluated, and Nexus IQ, SAST, SonarQube, the snapshot delivery and the RD deployment still run. In a run without a key, a Gradle, Android or Maven service that sets {{tests.unitTests.failPipelineOnTestFailure: true}} is the exception: its failing test command records "Unit tests failed (<reason>), pipeline was stopped" and stops the pipeline with "[TEST] Unit tests failed (<reason>)". The required value shown in the report is always the one from the Library defaults, so changing it there changes both the check and the report.
 
 h4. Coverage reports
 
@@ -3519,7 +3558,7 @@ A compilation error of the artifact build is a real failure and stops the pipeli
 
 The Nexus IQ GoldenFix pipeline runs a *Build artifact* stage in place of the unit tests: it builds every project with the command of the {{build}} section, so that Nexus IQ evaluates what was built, and runs no unit test command and no coverage check. A build command that runs the tests, such as Gradle {{build}} or Maven {{verify}}, still runs them, and a build error or a failing test stops that pipeline in the same way.
 
-In every pipeline the artifact is built after the Node.js build, in the same workspace, so the Gradle or Maven build can package the output of the frontend.
+In every pipeline the artifact is built after the Node.js build, in the same workspace, so the Gradle or Maven build can package the output of the frontend. For a service with {{build.node.enabled: true}} the Gradle or Maven build and the unit test command also run with the Node.js of the service, so that a Gradle or Maven plugin that calls {{node}} or {{npm}} finds the same one: {{NODE_HOME}} and {{PATH+NODE}} are set from {{build.node.nodePath}}, otherwise from the NodeJS installation of {{build.node.installationName}}, otherwise nothing is set and the console says "[NODE] nodePath and installationName are empty. Using Node.js available in agent PATH."; the entries of {{build.node.env}} and, when set, {{build.node.registry}} as {{npm_config_registry}} are added. The step first runs {{node -v}} and {{npm -v}} ("[NODE] Verifying Node.js environment"), so a missing Node.js stops the build before Gradle or Maven starts, and the build or the test command must end within {{build.node.timeoutMin}} minutes (default 30).
 
 h3. Stages 2 to 5 at the same time: Static analysis
 
@@ -3627,12 +3666,12 @@ GoldenFix builds the project with the new versions and runs its unit tests befor
 
 A shared version catalog repository ({{goldenFix.versionCatalogRepo}}) is verified the same way before its pull request is raised: its own build runs when it has one (a Maven BOM, a Gradle platform or catalog build, a .NET solution), otherwise the application is built in a worktree of its own with the changed catalog files copied over its copies of them. When neither is possible, or the build fails, no pull request is raised in the catalog repository. *Every ecosystem whose manifest was changed is verified*, not only the main build tool of the service, and each check runs where the change takes effect, once for each kind of manifest and folder:
 
-*Sign-in to the shared version catalog repository.* {{goldenFix.versionCatalogRepo}} is the URL of the repository, or a map with {{url}} ({{repositoryUrl}} and {{cloneUrl}} are read as well), {{branch}} (default {{main}}), {{paths}} of the catalog files, {{credentialsId}} and {{authType}}. The clone signs in the way the push of the GoldenFix branch does: an SSH URL uses the SSH key credential through {{sshagent}}; an HTTPS URL with {{authType: bearer}} (or {{token}}) uses a Secret text credential as the access token; any other HTTPS URL uses a username and password credential; without a credential the clone runs with what the agent already has. {{credentialsId}} and {{authType}} of the catalog fall back to those of {{scm.bitbucket}} of the service. The credential never appears in the log, the URL is logged without its user part, and a clone that fails stops the upgrade of the shared catalog with the last lines of the {{git}} output, while the service keeps its own GoldenFix result. Each run clones into a folder of its own under the temporary folder of the build, so two services of one run do not share a checkout.
+*Sign-in to the shared version catalog repository.* {{goldenFix.versionCatalogRepo}} is the URL of the repository, or a map with {{url}} ({{repositoryUrl}} and {{cloneUrl}} are read as well), {{branch}} (default {{master}}), {{paths}} of the catalog files, {{credentialsId}} and {{authType}}. The clone signs in the way the push of the GoldenFix branch does: an SSH URL uses the SSH key credential through {{sshagent}}; an HTTPS URL with {{authType: bearer}} (or {{token}}) uses a Secret text credential as the access token; any other HTTPS URL uses a username and password credential; without a credential the clone runs with what the agent already has. {{credentialsId}} and {{authType}} of the catalog fall back to those of {{scm.bitbucket}} of the service. The credential never appears in the log, the URL is logged without its user part, and a clone that fails stops the upgrade of the shared catalog with the last lines of the {{git}} output, while the service keeps its own GoldenFix result. Each run clones into a folder of its own under the temporary folder of the build, so two services of one run do not share a checkout.
 
 ||Changed file||Where the check runs||Default pre-check||
-|{{pom.xml}}|Its own folder|{{mvn -B -q test}}|
+|{{pom.xml}}|Its own folder|{{mvn -B -q test}}, started as {{<build.maven.mvnPath>/bin/mvn}} when the service sets {{build.maven.mvnPath}}|
 |A parent or BOM {{pom.xml}} of the repository, or a listed {{.xml}} file such as {{platform/bom.xml}}|The aggregator that builds it with the poms that use it: the folder of the nearest {{pom.xml}} whose {{<modules>}} reach both the shared pom and a pom that uses it. Without such an aggregator, the folder of the root {{pom.xml}} when the repository has one, otherwise the folder of the shared pom; there only the shared pom itself is built, not the poms that use it|{{mvn -B -q test}}; in the folder of a shared pom with another name than {{pom.xml}}, {{mvn -B -q test -f '<file>'}}|
-|{{build.gradle}}, {{build.gradle.kts}}, {{gradle.properties}}, {{settings.gradle}}, {{settings.gradle.kts}}|Its own folder|{{./gradlew --no-daemon --console=plain test}} (or {{gradle}} without a wrapper; {{gradlew.bat}} on Windows)|
+|{{build.gradle}}, {{build.gradle.kts}}, {{gradle.properties}}, {{settings.gradle}}, {{settings.gradle.kts}}|Its own folder|{{sh ./gradlew --no-daemon --console=plain test}} when the folder holds a {{gradlew}} file, also one that is not executable (or {{gradle}} without a wrapper; {{gradlew.bat}} on Windows)|
 |A Gradle catalog: a {{*.versions.toml}}, an imported or listed catalog, an applied build file, a {{java-platform}} module|Every build that uses it: the folder of each {{settings.gradle}} that imports it; for {{<root>/gradle/libs.versions.toml}} the folder {{<root>}} when {{<root>/settings.gradle}} exists; for an applied file the folder of the nearest {{settings.gradle}} of the build that applies it; for a {{java-platform}} module the folder of its nearest {{settings.gradle}}. Without such a build the check is left out, with the console line {{GoldenFix: no Gradle build found for <file> - not verified}}|The Gradle pre-check above|
 |{{package.json}}|Its own folder. When a {{package-lock.json}} lies next to it and {{goldenFix.verify.commands.npm}} is not set, {{npm install --package-lock-only --ignore-scripts}} refreshes the lock file first|{{npm ci --ignore-scripts}}, or {{npm install --ignore-scripts}} without a lock file, then {{npm test}} with {{CI=true}} when {{package.json}} has a {{test}} script other than the {{no test specified}} placeholder of {{npm init}}|
 |{{requirements*.txt}}, {{constraints*.txt}}|Its own folder|In a new virtual environment of the temporary folder, removed afterwards: {{pip install -q -r <file>}}, {{pip install -q pytest}} and {{python -m pytest -q}}; no collected test (exit code 5) passes|
@@ -3666,7 +3705,7 @@ GoldenFix never changes the result of the Nexus IQ stage: the stage stays orange
 
 h3. Stage 4: SAST – HCL AppScan
 
-Downloads and unpacks SAClientUtil, which prepares the IRX archive of every project. Everything else goes through the AppScan on Cloud REST API v4 with {{curl}} ({{curl.exe}} from a batch step on Windows agents): the IRX of each project is uploaded ({{FileUpload}}), all projects are queued for the scan ({{Scans/Sast}}), and the results are then read one by one: the scan status is polled until it is {{Ready}}, and the HTML and the PDF report are generated and downloaded. The pipeline signs in once with the API key of the functional user from the library defaults ({{asoc.keyId}} and the secret of {{asoc.token}}), keeps the bearer token for the next calls and signs in again only after 90 minutes; the request body with the secret is written to the temporary folder of the build and removed after the call, so the secret never appears on a command line or in the console, and the proxy password and the token are not echoed. The scan is named {{sast.scanName}} when it is set, otherwise {{<scan name>-sast}}, where the scan name comes from {{tools.sonar.projectName}} or the service name; the file names keep the scan name. The reports leave out the issues with the {{Noise}} status, the HTML report of each project is parsed without them, and the counts are compared with {{sast.maxCritical}}, {{sast.maxHigh}} and {{sast.maxMedium}} of the Library defaults in OneView (all 0). Above the limits the stage turns orange with the counts, and the release and QC stay blocked.
+Downloads and unpacks SAClientUtil, which prepares the IRX archive of every project; on a Linux or macOS agent with {{prepare -X -s thorough}}, whose output goes to the console and to {{prepare.log}} of the AppScan log folder, so a failed preparation can be read in the build log. Everything else goes through the AppScan on Cloud REST API v4 with {{curl}} ({{curl.exe}} from a batch step on Windows agents): the IRX of each project is uploaded ({{FileUpload}}, form field {{uploadedFile}}), all projects are queued for the scan ({{Scans/Sast}} with the {{ApplicationFileId}} of the upload), and the results are then read one by one: the scan status is polled until it is {{Ready}}, and the HTML and the PDF report are generated and downloaded. The pipeline signs in once with the API key of the functional user from the library defaults ({{asoc.keyId}} and the secret of {{asoc.token}}, or with {{asoc.credentialsType: usernamePassword}} the Key ID and the secret of the one Username with password credential named in {{asoc.token}}), keeps the bearer token for the next calls and signs in again only after 90 minutes; the request body with the secret is written to the temporary folder of the build and removed after the call, so the secret never appears on a command line or in the console, and the proxy password and the token are not echoed. The scan is named {{sast.scanName}} when it is set, otherwise {{<scan name>-sast}}, where the scan name comes from {{tools.sonar.projectName}} or the service name; the file names keep the scan name. In a run without a key, {{${GIT_BRANCH}}} in {{sast.scanName}} is replaced by the branch of the build, {{GIT_BRANCH}} without a leading {{origin/}}, before the name is sanitised, so the scans of two branches of a service keep separate names; the field of OneView takes letters, digits and {{. _ -}} only. The wait for the scan of a service is {{sast.pollTimeoutMin}} minutes with a status poll every {{sast.pollIntervalSec}} seconds, of the Library defaults (50 and 30); a service of a run without a key sets its own with {{asoc.pollTimeoutMin}} and {{asoc.pollIntervalSec}}. The reports leave out the issues with the {{Noise}} status, the HTML report of each project is parsed without them, and the counts are compared with {{sast.maxCritical}}, {{sast.maxHigh}} and {{sast.maxMedium}} of the Library defaults in OneView (all 0). Above the limits the stage turns orange with the counts, and the release and QC stay blocked.
 
 Before the IRX archive of a service, on a Linux or macOS agent and while {{asoc.doCompile}} is not {{false}}, the stage compiles the service: a Gradle or Android service with {{asoc.gradle}}, else {{build.gradle}}, a Maven service with {{asoc.maven}}, else {{build.maven}}, and a .NET service with {{asoc.dotnet}}, else {{build.dotnet}}. After a Gradle or Maven compile, and for a Liquibase service instead of a compile, the Liquibase command of {{asoc.liquibase}}, else of {{build.liquibase}}, runs when one is set. An npm, pip, iOS or Flutter service has no compile step: the console says {{[SAST] <service>: build tool <tool> - the scan has no compile step, the IRX is prepared from the sources}}, no Gradle, Maven or Liquibase step runs for it, and the stage prepares its IRX archive as with {{asoc.doCompile: false}}. On a Windows agent only a .NET service compiles before its IRX archive.
 
@@ -3680,7 +3719,7 @@ In the *Static analysis* stage the staging copy {{appscan-source-staged}} (Windo
 
 h3. Stage 5: SCA (SonarQube)
 
-Runs the SonarQube analysis and waits for the quality gate. It then queries the SonarQube API for the open *vulnerabilities* of the project and maps them to the report counts: Blocker and Critical become critical, Major becomes high, Minor becomes medium and Info becomes low. Both results are enforced: a failed quality gate and vulnerability counts above {{sca.maxCritical}}, {{sca.maxHigh}} and {{sca.maxMedium}} of the Library defaults in OneView (all 0) turn the stage orange with the reason and block the release and QC, without stopping the pipeline.
+Runs the SonarQube analysis and waits for the quality gate: {{tools.sonar.qualityGate}} of the Library defaults decides whether it waits ({{waitForQualityGate}}, by default {{true}}) and for how long ({{timeoutMinutes}}, by default 5 minutes), and a service of a run without a key may set both for itself. The console names the wait and the answer of SonarQube; a wait that runs out is recorded as {{TIMEOUT}} and an answer that cannot be read as {{ERROR}}, with the exception in the console, and both count as a failed quality gate. It then queries the SonarQube API for the open *vulnerabilities* of the project and maps them to the report counts: Blocker and Critical become critical, Major becomes high, Minor becomes medium and Info becomes low. Both results are enforced: a failed quality gate and vulnerability counts above {{sca.maxCritical}}, {{sca.maxHigh}} and {{sca.maxMedium}} of the Library defaults in OneView (all 0) turn the stage orange with the reason and block the release and QC, without stopping the pipeline.
 
 h4. How the analysis runs
 The runner follows the settings of the service; a setting that is given wins, and what is missing falls back to the default:
@@ -3737,9 +3776,9 @@ h3. Stages 6–10: Delivery and tests
 
 Stage 6 publishes the snapshot artifact and stage 7 deploys to the lower test region. Both always run, even when an earlier stage is orange, so developers always get a build on the lower test region.
 
-A service with {{delivery.nexusDeliveryEnabled: false}} (or, without that key, {{deploy.<target>.rd.nexusDeliveryEnabled: false}}) is not published to Nexus: stage 6 still reports its build and unit tests and logs {{[NEXUS] <service>: Nexus delivery is disabled by <setting>}}, and the stage is {{NOT_REQUIRED}} when Nexus delivery is off for every service of the run. An OpenShift service without delivery has no image of this run: RD deploys a pinned {{deploy.openshift.rd.buildTag}}, and QC its own {{deploy.openshift.qc.buildTag}} or, without it, the RD tag. A region without a tag is skipped as not required with an {{[OPENSHIFT]}} line, and its deployment stage is {{NOT_REQUIRED}} when every service of the run skipped it. Stage 12 then releases nothing for the service, except that in the full pipeline a .NET service pushes its NuGet package to {{delivery.nuget.releaseSource}}, else to {{delivery.nuget.source}}; the extended pipeline pushes none.
+A service with {{delivery.nexusDeliveryEnabled: false}}, {{deploy.openshift.rd.nexusDeliveryEnabled: false}} or {{deploy.vm.rd.nexusDeliveryEnabled: false}}, or in a run without a key {{delivery.enabled: false}}, is not published to Nexus: stage 6 still reports its build and unit tests and logs {{[NEXUS] <service>: Nexus delivery is disabled by <setting>}}, and the stage is {{NOT_REQUIRED}} when Nexus delivery is off for every service of the run. An OpenShift service without delivery has no image of this run: RD deploys a pinned {{deploy.openshift.rd.buildTag}}, and QC its own {{deploy.openshift.qc.buildTag}} or, without it, the RD tag. A region without a tag is skipped as not required with an {{[OPENSHIFT]}} line, and its deployment stage is {{NOT_REQUIRED}} when every service of the run skipped it. Stage 12 then releases nothing for the service, except that in the full pipeline a .NET service pushes its NuGet package to {{delivery.nuget.releaseSource}}, else to {{delivery.nuget.source}}; the extended pipeline pushes none.
 
-What stage 6 does depends on the project. A Maven project on a VM is uploaded to the Nexus snapshot repository with {{delivery.push.maven}} (or, without it, the single {{build.buildPath}} upload of {{delivery.maven}}), a Gradle project on a VM with {{delivery.push.gradle}}; a Gradle project without {{delivery.push.gradle.artifacts}} is not required in stage 6. Every service of the run is uploaded under one snapshot version, {{<BUILD_NUMBER>-<yyyyMMdd-HHmmss UTC>-SNAPSHOT}}, and the tag without {{-SNAPSHOT}} is written to {{build.tag}}, which the security pipeline archives for its extended pipeline. With every Maven, Gradle, npm or pip upload the library records in {{nexus-delivery.json}} the coordinates, the snapshot version and the SHA-256 of each uploaded file; the security pipeline archives it next to {{build.tag}}, and stage 12 releases exactly these files. An npm or pip project is uploaded with {{delivery.push.maven}} as well, its package file under the snapshot version; without that block it is not required in stage 6. A .NET project pushes its {{*.nupkg}} with {{delivery.nuget}}, a Flutter project its APK and IPA. An OpenShift project has its image built in the build namespace, from the artifact at {{build.buildPath}} or, when it is not there, the first file named {{artifactName}} in the workspace ({{baseArtifactName}} is renamed to it wherever it is), with every file of {{addFile}} in the build context, and copied to the Nexus docker registry with {{skopeo}}.
+What stage 6 does depends on the project. A Maven project on a VM is uploaded to the Nexus snapshot repository with {{delivery.push.maven}} (or, without it, the single {{build.buildPath}} upload of {{delivery.maven}}), a Gradle project on a VM with {{delivery.push.gradle}}; a Gradle project without {{delivery.push.gradle.artifacts}} is not required in stage 6. Every service of the run is uploaded under one snapshot version, {{<BUILD_NUMBER>-<yyyyMMdd-HHmmss UTC>-SNAPSHOT}}, and the tag without {{-SNAPSHOT}} is written to {{build.tag}}, which the security pipeline archives for its extended pipeline. The console names it: "[NEXUS] Artifact version: <tag>". In a run without a key, {{delivery.useProjectVersion: true}} in the first service that the stage delivers makes the project version of that service the tag of the run instead: for Maven the {{<version>}} of the project in {{pom.xml}}, not the one of its {{<parent>}}, and for Gradle the literal {{version}} of {{build.gradle}}, {{build.gradle.kts}} or {{gradle.properties}}; a trailing {{-SNAPSHOT}} is cut, because the upload adds it. The stage stops with an {{[NEXUS]}} line when the version is missing, is built from a property or an expression ({{${...}}}), holds other characters than letters, digits and {{. _ + -}}, or the service is built with another tool. Two builds of the same project version upload the same snapshot version, and every service of the run is uploaded under it. With every Maven, Gradle, npm or pip upload the library records in {{nexus-delivery.json}} the coordinates, the snapshot version and the SHA-256 of each uploaded file; the security pipeline archives it next to {{build.tag}}, and stage 12 releases exactly these files. An npm or pip project is uploaded with {{delivery.push.maven}} as well, its package file under the snapshot version; without that block it is not required in stage 6. A .NET project pushes its {{*.nupkg}} with {{delivery.nuget}}, a Flutter project its APK and IPA. An OpenShift project has its image built in the build namespace, from the artifact at {{build.buildPath}} or, when it is not there, the first file named {{artifactName}} in the workspace ({{baseArtifactName}} is renamed to it wherever it is), with every file of {{addFile}} in the build context, and copied to the Nexus docker registry with {{skopeo}}.
 
 The extended pipeline then downloads the snapshot of its security run in the stage *Download artifacts from Nexus Repo*: a VM service with {{delivery.pull}} gets the files of {{delivery.pull.maven}} or {{delivery.pull.gradle}} of the version in {{build.tag}} in {{delivery.pull.outputDirectory}}. An OpenShift service, a Liquibase service with a database block (its deployment fetches the delivered package itself, see chapter 14), a service without Nexus delivery and a service without {{delivery.pull}} are not required in that stage; a {{delivery.pull}} without its group, artifact, goals or artifacts stops it with a message that names the missing keys, and so does a run without {{build.tag}}. Stage 7 deploys with UrbanCode Deploy ({{devSecOpsPipeline}} and {{devSecOpsExtendedPipeline}}, {{deploy.vm.dod}}) or to OpenShift ({{deploy.openshift.rd}}).
 
@@ -3835,7 +3874,7 @@ The minutes are {{report.manualEffort}} of the bundled defaults, which only the 
 {anchor:ch18}
 h1. 18. Security Policy Thresholds
 
-All thresholds are Library defaults of ITSS COE OneView (Admin, Library defaults), which only the DevSecOps team edits. A project *cannot* change any of them: the library takes them from the Library defaults only. Exceeding a threshold colours the stage orange and blocks the Nexus release and the QC deployment, and never fails the build.
+All thresholds are Library defaults of ITSS COE OneView (Admin, Library defaults), which only the DevSecOps team edits. A project *cannot* change a threshold: the library takes the thresholds from the Library defaults only; the last column names the few timeouts and switches a service may set. Exceeding a threshold colours the stage orange and blocks the Nexus release and the QC deployment, and never fails the build.
 
 ||Scanner||Metric||Library policy||Overridable by a project||
 |SAST|maxCritical / maxHigh / maxMedium|0|no|
@@ -3845,7 +3884,8 @@ All thresholds are Library defaults of ITSS COE OneView (Admin, Library defaults
 |Coverage|minLine|60 %|no|
 |Test jobs|maxParallel|20|yes, per stage in {{tests.*.maxParallel}}|
 |SAST IRX generation|prepareTimeoutMin|120 min|no|
-|SAST result polling|pollTimeoutMin / pollIntervalSec|50 min / 30 s|no|
+|SAST result polling|pollTimeoutMin / pollIntervalSec|50 min / 30 s|only without a key: {{asoc.pollTimeoutMin}} and {{asoc.pollIntervalSec}} of a service|
+|SonarQube quality gate|tools.sonar.qualityGate|the stage waits, 5 min|only without a key: {{tools.sonar.qualityGate.waitForQualityGate}} and {{timeoutMinutes}} of a service|
 |DAST result polling|pollTimeoutMin / pollIntervalSec|60 min / 60 s|no|
 |Unit tests, Nexus IQ, SAST and SonarQube at the same time|staticAnalysis.parallel|true; the Library defaults checkbox is ticked by default|only without a key: false in any service of {{devsecops_config.yaml}} or {{config.yaml}} runs them one after another|
 |Tests and DAST at the same time|dynamicAnalysis.parallel|true; the Library defaults checkbox is ticked by default|only without a key: false in any service runs them one after another|
@@ -4168,7 +4208,7 @@ Set {{deployTarget: openshift}} and fill in {{deploy.openshift.rd}} (and {{qc}})
 
 The snapshot stage:
 # Copies the artifact and the Dockerfile into {{buildContext}}
-# Creates the BuildConfig from {{buildConfigPath}} when it does not exist yet, and starts a binary build in {{projectBuildR}}
+# Applies the BuildConfig of {{buildConfigPath}} on every build, so a change of the template in the repository reaches OpenShift with the next build, and starts a binary build in {{projectBuildR}}
 # Waits for the build, reads the image digest and stores the image reference and the build tag {{<BUILD_NUMBER>-<yyyyMMdd-HHmmss>}} in {{pipeline-config.yaml}}
 # Copies the image with {{skopeo}} to {{qcDockerRepoPush}} under the build tag, the build number and {{latest}}
 
@@ -4193,6 +4233,224 @@ For this to work:
 {anchor:ch21}
 h1. 21. Programmatic API Reference
 
+A pipeline that the five entry points do not fit is built from the same parts as they are. {{devSecOpsStepApi}} is the way for a product team: one call per step of the pipeline, with the pipeline key of OneView on every call. {{devSecOpsApi}} and {{devSecOpsSteps}}, described after it, are the parts below it; they stay for the Jenkinsfiles that call them already, for a run without a key, and for the team that changes the library.
+
+h3. A pipeline of your own design: devSecOpsStepApi
+
+The five entry points fix the stages and their order. A team that needs another order, fewer stages, or stages of its own between them writes its own declarative pipeline and calls the steps of the library through the global variable {{devSecOpsStepApi}}. A step runs the same stage body as in the five pipelines, so the thresholds, the orange stages, the report, the release gate, the metrics and the pull requests are the same; what the team designs is the flow around the steps.
+
+Three rules hold for every call:
+
+# *The pipeline key is on every call.* {{configure()}} reads the configuration of the key from OneView, and every later call carries the same key and is checked against OneView again before its step runs. A call without the key, with another key, or with a key that OneView no longer accepts stops the build before the step.
+# *By default a step behaves as in the five pipelines.* A stage that breaks the policy turns orange, the build becomes UNSTABLE and the pipeline goes on; the release gate blocks the release and the QC deployment.
+# *{{failPipelineIfStepFail: true}} stops the pipeline.* On the call where it is set, a stage of the step that does not end green stops the build after the step.
+
+{{devSecOpsStepApi}} needs a pipeline key. A Jenkinsfile without a key keeps to the five entry points, or to {{devSecOpsApi}} below.
+
+h4. The example
+
+{{examples/CustomPipeline/Jenkinsfile}} builds, runs a check of the team, runs the static analysis and stops when it is not green, delivers the snapshot, deploys to the lower test region, runs the tests and DAST, and releases. The test suite runs this file as it is ({{test/sandbox/StepApiScenarios.groovy}}).
+
+{code:groovy}
+@Library('DevSecOpsJenkinsLibrary') _
+
+def KEY = '<key from OneView>'
+def run = devSecOpsStepApi.configure(pipelineKey: KEY)
+
+pipeline {
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '5', artifactNumToKeepStr: '5'))
+        timestamps()
+    }
+
+    parameters {
+        choice(name: 'AGENT_NAME', choices: run.agentNames, description: 'Jenkins agent label')
+    }
+
+    agent { label params.AGENT_NAME }
+
+    stages {
+        stage('Sources') {
+            steps { script { devSecOpsStepApi.monitorSources(pipelineKey: KEY) } }
+        }
+
+        stage('Build') {
+            steps { script { devSecOpsStepApi.buildArtifacts(pipelineKey: KEY) } }
+        }
+
+        stage('Licence headers') {
+            steps { sh './tools/check-licence-headers.sh' }
+        }
+
+        stage('Static analysis') {
+            steps { script { devSecOpsStepApi.staticAnalysis(pipelineKey: KEY, failPipelineIfStepFail: true) } }
+        }
+
+        stage('Snapshot to Nexus') {
+            steps { script { devSecOpsStepApi.nexusSnapshotDelivery(pipelineKey: KEY) } }
+        }
+
+        stage('Deploy to the lower test region') {
+            steps { script { devSecOpsStepApi.lowerRegionDeployment(pipelineKey: KEY) } }
+        }
+
+        stage('Tests and DAST') {
+            steps { script { devSecOpsStepApi.dynamicAnalysis(pipelineKey: KEY) } }
+        }
+
+        stage('Release') {
+            steps { script { devSecOpsStepApi.nexusReleaseDelivery(pipelineKey: KEY) } }
+        }
+    }
+
+    post {
+        always { script { devSecOpsStepApi.finish(pipelineKey: KEY) } }
+    }
+}
+{code}
+
+* {{configure()}} runs before {{pipeline {}}}, as in the five entry points. Its answer holds the agent labels of the pipeline in OneView, which the example offers as the {{AGENT_NAME}} parameter.
+* Each stage is one call. *Licence headers* is a stage of the team: any step of Jenkins may stand between two calls.
+* *Static analysis* sets {{failPipelineIfStepFail: true}}: when the unit tests, Nexus IQ, SAST or SonarQube end orange, the build stops there, and nothing of it is delivered or deployed. The other calls keep the default, so a failing test job leaves its stage orange and the release gate decides about the release.
+* {{finish()}} stands in {{post { always }}}, so the report, the release gate verdict, the metrics and the report upload to OneView are written for a stopped build as well.
+* The key is written once, in {{KEY}}, and handed to every call. It is the key of the service on its product page in OneView. A run of several services of one product hands the list to every call, as {{pipelineKeys: KEYS}}.
+
+h4. configure()
+
+{code:groovy}
+def run = devSecOpsStepApi.configure(pipelineKey: '<key from OneView>')
+// several services of one product, the primary service first:
+// def run = devSecOpsStepApi.configure(pipelineKeys: ['<key of gui>', '<key of backend-api>'])
+{code}
+
+{{configure()}} is the first call, before {{pipeline {}}}. It reads the configuration of the keys from OneView once, as {{devSecOpsApi.configure()}} does for an entry point ([How a pipeline reads its configuration|#ch4]): on an agent of the {{ONEVIEW_AGENT}} label, with the same checks and the same stop messages.
+
+The pipeline type is not written in the Jenkinsfile. It is the type the key has in OneView, {{full}}, {{security}}, {{extended}}, {{sast}} or {{nexusiq}}, and it decides what the type decides in the five pipelines: the report variant, the defaults of {{monitorSources()}}, the files that {{finish()}} archives and, for an extended key, the security job whose files are copied. All keys of a run have one type and belong to one product. The console says {{[API] configure: <type> pipeline of OneView, services <names>, agents <labels>}}.
+
+The answer is a map:
+
+||Key||Value||
+|{{type}}|The pipeline type of the key in OneView|
+|{{projectNames}}|The services of the keys, separated by commas, the primary service first|
+|{{agentNames}}|The agent labels of the pipeline in OneView, for the {{AGENT_NAME}} parameter|
+|{{securityPipeline}}|The security job that OneView names for an extended key|
+
+h4. The pipeline key on every call
+
+Every call after {{configure()}} carries the key, or the keys, that {{configure()}} was given: {{pipelineKey: KEY}} or {{pipelineKeys: KEYS}}. Before the step runs, the library:
+
+# compares the keys of the call with the keys of the run. A call carries all of them, because a step works on every service of the run. A key is compared as OneView writes it, so capital letters and spaces around it are accepted;
+# asks OneView for the keys again, with the read of {{configure()}}, and says so: {{[ONEVIEW] <step>: checking pipeline key <hint> in OneView before the step}}. A key that was invalidated since the build started, a key that OneView does not know, and a OneView that cannot be reached each stop the build before the step, with the message of the configuration read ([Platform Prerequisites|#ch6]). Without OneView the key cannot be checked, so the step does not run.
+
+Invalidating a key in OneView therefore stops a pipeline of this kind at its next call; a pipeline of the five entry points reads its key once, at its start, and runs to its end.
+
+The read before a step checks the key and nothing else: the run keeps the configuration that {{configure()}} read, so a setting changed in OneView while a build runs takes effect with the next build. Each read is one {{GET}} per key, with the retries of the configuration read. Inside a stage on a Linux or macOS agent it runs on that agent; on a Windows agent it takes an executor of an agent with the {{ONEVIEW_AGENT}} label for the read, for at most five minutes. A pipeline of nine calls reads OneView ten times, {{configure()}} included.
+
+{{finish()}} is the one call that does its work with a key that OneView refuses: it still writes the report, the release gate verdict and the metrics and cleans the workspace, says so in an {{[API] finish:}} line, and then fails the build with the reason of the refusal. A build is never left without its report because its key was invalidated while it ran.
+
+||Case||The build stops with||
+|{{configure()}} without a key|{{[API] configure: no pipeline key. Every call of devSecOpsStepApi carries the pipeline key of OneView: devSecOpsStepApi.configure(pipelineKey: '<key from OneView>')}}|
+|A step before {{configure()}}|{{[API] <step>: the run is not configured. Call devSecOpsStepApi.configure(pipelineKey: '<key from OneView>') before the first step}}|
+|A step without a key|{{[ONEVIEW] <step>: no pipeline key. Every call of devSecOpsStepApi carries the pipeline key of OneView: devSecOpsStepApi.<step>(pipelineKey: '<key from OneView>')}}|
+|A text that is not a key|{{[ONEVIEW] Pipeline key <hint> is not a key of OneView: copy the key of the service from its product page in OneView}}|
+|A key of OneView that is not a key of this run|{{[ONEVIEW] <step>: <hint> is not a pipeline key this run read its configuration with (<hints of the run>): pass the key given to devSecOpsStepApi.configure()}}|
+|A call with some of the keys of the run|{{[ONEVIEW] <step>: the call carries <n> of the <m> pipeline keys of this run, <hint> is missing: a step works on every service of the run, so pass pipelineKeys as given to devSecOpsStepApi.configure()}}|
+|The key was invalidated in OneView|{{[ONEVIEW] Key <hint> was invalidated in OneView (<reason>); regenerate it in OneView and put the new key in the Jenkinsfile}}|
+|OneView does not know the key|{{[ONEVIEW] Key <hint> was not issued by OneView at <address>}}|
+|OneView cannot be reached|{{[ONEVIEW] The configuration could not be read from OneView at <address>: <cause>; ask the DevSecOps team}}|
+|The key has a pipeline type that this library version does not know|{{[API] configure: the key configures a '<type>' pipeline in OneView and the library knows full, security, extended, sast, nexusiq: ask the DevSecOps team}}|
+
+No message and no console line prints a key, only its hint, the first eight and the last four characters.
+
+h4. failPipelineIfStepFail
+
+Every step takes {{failPipelineIfStepFail}}, {{false}} by default.
+
+* *{{false}}, or the parameter left out:* the step ends as it ends in the five pipelines. A policy violation, a failed test job or missing coverage turns the stage orange ({{WARN}}), the build becomes UNSTABLE, and the next call runs. A build error, such as a compilation error or a failing Node.js command, stops the pipeline as it always did.
+* *{{true}}:* when the step has ended and one of its stages is {{WARN}}, {{BLOCKED}} or {{FAIL}}, the build stops with {{[API] <step>: '<stage>' is <result> - the pipeline stops because failPipelineIfStepFail is true}}, which names every such stage of the step. The build is a FAILURE, no later stage runs, and {{finish()}} in {{post { always }}} still writes the report. In the report each of these stages keeps its result and its reason, which ends with "The pipeline was stopped after this step: failPipelineIfStepFail is true." A stage that is green, not required or skipped does not stop the pipeline, so the parameter changes nothing in a green run.
+
+The parameter belongs to one call. {{staticAnalysis(pipelineKey: KEY, failPipelineIfStepFail: true)}} stops after the four static stages when any of them is not green; on {{unitTests()}} alone it stops only for the unit tests and their coverage. On {{nexusReleaseDelivery()}} it stops the build when the release gate is closed, because the gate leaves that stage {{BLOCKED}}.
+
+The parameter follows the rules of every setting of the library ([How the library chooses a value|#ch4]):
+
+||The call sets||The step||The console says||
+|{{failPipelineIfStepFail: false}}|runs with the default|{{[INFO] [API] <step>: failPipelineIfStepFail: false equals the default - the parameter can be removed}}|
+|a value that is not {{true}} or {{false}}, such as {{'yes'}}|runs with the default {{false}}|{{[WARN] [API] <step>: failPipelineIfStepFail 'yes' is not true or false - the default false is used}}|
+|a misspelt name, such as {{failPipelineIfStepFails: true}}|runs with the default; the name is not read as the switch|{{[WARN] [API] <step>: failPipelineIfStepFails is not a parameter of this step and is ignored - its parameters are pipelineKey, pipelineKeys, failPipelineIfStepFail}}, followed by the parameters of its own|
+|{{failPipelineIfStepFail: true}} on {{decorateStaticPullRequests()}}, {{runExtendedPipeline()}} or {{finish()}}|runs; these calls end no stage|{{[INFO] [API] <step>: failPipelineIfStepFail has no effect on this step, it ends no stage}}|
+
+h4. The steps
+
+Each step takes one map: the key, {{failPipelineIfStepFail}} and the parameters of its own in the table. A parameter of its own is optional and follows the same rules: a value that is given wins, a value of the wrong kind falls back to the default with a {{[WARN] [API]}} line, a value equal to the default gets an {{[INFO] [API]}} line that says it can be removed, and a name the step does not know is ignored with a {{[WARN] [API]}} line that lists its parameters.
+
+||Call||Runs||Parameters of its own||
+|{{monitorSources()}}|The stage *Monitor source changes (download sources)*|{{checkoutScm}}, {{setupJava}} and {{skipDeploymentRepo}}: {{true}} by default with a key of the SAST scanning or of the Nexus IQ GoldenFix pipeline, which check out the sources and pin {{JAVA_HOME}} themselves and leave the deployment repositories out, else {{false}}. {{copyArtifactsFrom}}: the job whose {{pipeline-config.yaml}}, {{release-gate.json}}, {{build.tag}} and {{nexus-delivery.json}} are copied first; by default the security job that OneView names for an extended key, else none|
+|{{nodeBuild()}}|The stage *Node.js build*: the Node.js build of every service that has one, on its own; nothing runs when no service of the run needs it. {{buildArtifacts()}} runs that build itself, so a pipeline that calls {{buildArtifacts()}} does not call {{nodeBuild()}} as well|none|
+|{{buildArtifacts()}}|The stage *Build artifact*, with the Node.js build of every service that has one|none|
+|{{unitTests()}}|The stage *Unit tests*, with the coverage check|none|
+|{{dependenciesScan()}}|The stage *Dependencies scan (Nexus IQ)*, with GoldenFix|none|
+|{{sast()}}|The stage *SAST - Static Application Security Tests - HCL AppScan*|none|
+|{{sonarQube()}}|The stage *SCA (SonarQube)*|none|
+|{{staticAnalysis()}}|The four stages above: at the same time by default, one after another when the switch says so ({{staticAnalysis.parallel}}, {{DSO_STATIC_ANALYSIS_PARALLEL}}), and then the static security pull request|none|
+|{{decorateStaticPullRequests()}}|No stage: publishes the static security pull request of every service, once per run|none|
+|{{nexusSnapshotDelivery()}}|The stage *Nexus delivery (Static analysis passed)*|none|
+|{{pullNexusSnapshot()}}|The stage *Download artifacts from Nexus Repo*|none|
+|{{lowerRegionDeployment()}}|The stage *Lower test region deployment*|{{vmMode}}: how a VM service is deployed, {{dod}} for UrbanCode Deploy, the default, as in the full and extended pipelines, or {{ssh}}; an OpenShift service and a database block deploy as always|
+|{{regressionTests()}}, {{smokeTests()}}, {{performanceTests()}}|The stages *Regression tests (>60% user stories coverage)*, *Smoke tests* and *Performance tests*|none|
+|{{dast()}}|The stage *DAST - Dynamic Application Security Tests - HCL AppScan*|{{setupTools}}: download the AppScan client first; {{true}} by default unless {{sast()}}, {{staticAnalysis()}}, {{dast()}} or {{dynamicAnalysis()}} ran before in this build|
+|{{dynamicAnalysis()}}|The three test stages and DAST: at the same time by default, one after another when the switch says so ({{dynamicAnalysis.parallel}}, {{DSO_DYNAMIC_ANALYSIS_PARALLEL}})|{{setupTools}}, as for {{dast()}}|
+|{{nexusReleaseDelivery()}}|The stage *Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities*. It asks the release gate first and releases only when the gate is open; a closed gate leaves the stage {{BLOCKED}}, and the console says {{[API] nexusReleaseDelivery: the release gate is closed - nothing is released}}|none|
+|{{higherEnvironmentDeployment()}}|The stage *Higher test environment deployment*. It asks the release gate first, in the same way: {{[API] higherEnvironmentDeployment: the release gate is closed - nothing is deployed}}|none|
+|{{runExtendedPipeline()}}|No stage: starts the extended job that OneView names for a security key, when the build parameter {{RUN_EXTENDED_PIPELINE}} is selected|none|
+|{{finish()}}|No stage: the report, the release gate verdict, the metrics, the report upload to OneView, the archived files and the cleanup of the workspace|{{artifacts}}: the files to archive, separated by commas; by default those that the pipeline of the type of the key archives|
+
+h4. releaseAllowed()
+
+{{devSecOpsStepApi.releaseAllowed(pipelineKey: KEY)}} answers {{true}} or {{false}}: whether the release gate lets a release stage through. It is the question the five pipelines ask in the {{when}} guard of their release stages, for a team that wants to do something of its own with the verdict. {{stage}} names the stage that is asked for, {{'Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities'}}, the default, or {{'Higher test environment deployment'}}; another value falls back to the default with a {{[WARN] [API]}} line. As in the five pipelines, a closed gate marks that stage {{BLOCKED}} and the build UNSTABLE. {{nexusReleaseDelivery()}} and {{higherEnvironmentDeployment()}} ask the gate themselves, so a pipeline need not ask before them.
+
+h4. What a step returns
+
+Every step returns a map, so that a pipeline can decide on its own what to do next:
+
+||Key||Value||
+|{{step}}|The name of the call, such as {{staticAnalysis}}|
+|{{result}}|The worst result of the stages of the step, in the order {{FAIL}}, {{BLOCKED}}, {{WARN}}, {{PASS}}, {{NOT_REQUIRED}}, {{SKIP}} (the stage did not run); {{PASS}} for a call that ends no stage|
+|{{stages}}|The result of each stage of the step, by its name in the report|
+
+{code:groovy}
+stage('Static analysis') {
+    steps {
+        script {
+            def outcome = devSecOpsStepApi.staticAnalysis(pipelineKey: KEY)
+            env.STATIC_RESULT = outcome.result
+        }
+    }
+}
+
+stage('Deploy to the lower test region') {
+    when { expression { env.STATIC_RESULT == 'PASS' } }
+    steps { script { devSecOpsStepApi.lowerRegionDeployment(pipelineKey: KEY) } }
+}
+{code}
+
+h4. What the library does for you, and what it leaves to you
+
+* *Monitor first.* A step needs the Monitor stage, which merges the configuration and sets the tool environment. When a pipeline calls a step before {{monitorSources()}}, the library runs it first, with its defaults, and says so: {{[INFO] [API] <step>: monitorSources has not run in this pipeline yet - it runs first, with its defaults}}. Call {{monitorSources()}} yourself, in a stage of its own, to see it in the stage view of Jenkins or to set its parameters.
+* *The AppScan client* is set up by the first SAST or DAST step of the build, and not a second time.
+* *The static security pull request* is published by {{staticAnalysis()}}. A pipeline that calls {{unitTests()}}, {{dependenciesScan()}}, {{sast()}} and {{sonarQube()}} one by one calls {{decorateStaticPullRequests()}} after them: with the stages at the same time, the default, none of the four publishes it; with {{staticAnalysis.parallel: false}}, {{sonarQube()}} does, as in the five pipelines. A second call publishes nothing and says so.
+* *The release gate* is asked by {{nexusReleaseDelivery()}} and {{higherEnvironmentDeployment()}} themselves.
+* *The parameters of the build are yours.* The five pipelines declare {{AGENT_NAME}}, {{DEPLOY_HIGHER_ENV}} and, in the security pipeline, {{RUN_EXTENDED_PIPELINE}}; your pipeline declares the ones it wants. {{runExtendedPipeline()}} reads {{params.RUN_EXTENDED_PIPELINE}} and starts the extended job with {{params.AGENT_NAME}}. {{higherEnvironmentDeployment()}} asks the release gate only, so a pipeline that deploys to QC on request guards the stage with a parameter of its own: {{when { expression { params.DEPLOY_HIGHER_ENV } }}}.
+* *{{finish()}} belongs in {{post { always }}}.* Without it the build has no report, no {{release-gate.json}}, no metrics and no report in OneView.
+* *The order is yours, and so is its completeness.* A step does not check that the steps it builds on ran: {{sast()}} and {{dependenciesScan()}} need the artifact of {{buildArtifacts()}}, and {{lowerRegionDeployment()}} needs the delivery of {{nexusSnapshotDelivery()}}, or {{pullNexusSnapshot()}} with an extended key. The release gate judges the stages that ran: a stage that the pipeline never calls is grey in the report and is not a violation. A pipeline that releases therefore calls every scan that the release depends on; the report shows which stages ran.
+
+h4. Rules for a Jenkinsfile that uses devSecOpsStepApi
+
+* It calls {{devSecOpsStepApi}} only. {{devSecOpsStepApi}} holds the one {{devSecOpsApi}} instance of the build (see below); a Jenkinsfile that also calls {{devSecOpsApi}} or {{devSecOpsSteps}} itself gets a second instance with an empty state, and the report shows grey boxes for whatever that instance ran.
+* It calls {{configure()}} once, before {{pipeline {}}}.
+* It runs its steps on one agent, in one workspace, as the example does with its top-level {{agent}}: the steps hand their files to each other in that workspace.
+* It does not call two steps at the same time from a {{parallel}} block of its own: the steps share the state of the run. {{staticAnalysis()}} and {{dynamicAnalysis()}} are the calls that run stages at the same time, each branch with its own copy of the state.
+
 h3. One devSecOpsApi instance per build
 
 Jenkins keeps a library global in the binding of the script that first reads it, and every script under {{vars/}} owns a private binding. A {{vars}} script that reads {{devSecOpsApi}} therefore does not get the instance the Jenkinsfile holds, it gets a second one, with its own empty {{PipelineState}}.
@@ -4205,10 +4463,10 @@ That is why the stage methods take the instance as an argument instead of readin
 * {{when { expression { devSecOpsApi.releaseAllowed(...) } }}} lets the release and QC stages through,
 * the security pipeline never triggers the extended pipeline, because the configuration it reads is empty.
 
-The rule to follow when adding a stage or an entry point: the entry point resolves {{devSecOpsApi}} once and hands it to {{devSecOpsSteps}}, and nothing under {{vars/}} other than the entry points reads the global. {{test/checks/vars-api.sh}} fails the build when that rule is broken, and the pipeline scenarios in {{test/sandbox/PipelineScenarios.groovy}} resolve globals the way Jenkins does, so a second instance shows up there as a report full of grey boxes.
+The rule to follow when adding a stage or an entry point: the entry point resolves {{devSecOpsApi}} once and hands it to {{devSecOpsSteps}}, and nothing under {{vars/}} other than the entry points reads the global. {{devSecOpsStepApi}} is an entry point in this sense: the Jenkinsfile calls it, it resolves {{devSecOpsApi}} once in its own binding and hands that instance to {{devSecOpsSteps}}, which is why a Jenkinsfile that uses it leaves {{devSecOpsApi}} and {{devSecOpsSteps}} alone. {{test/checks/vars-api.sh}} fails the build when that rule is broken, and the pipeline scenarios in {{test/sandbox/PipelineScenarios.groovy}} resolve globals the way Jenkins does, so a second instance shows up there as a report full of grey boxes.
 
 
-If the standard pipeline does not fit your project structure, you can call individual library methods from a custom Jenkinsfile. Import the library and use {{devSecOpsApi}}, the global variable that holds the services and every helper method. The five entry points are thin declarative skeletons built on top of it and on {{devSecOpsSteps}}, which carries one method per stage. {{devSecOpsSteps}} holds no state of its own: every one of its methods takes the {{devSecOpsApi}} instance to work with, so a custom pipeline calls {{devSecOpsSteps.sast(devSecOpsApi)}}, never {{devSecOpsSteps.sast()}}. A custom Jenkinsfile can call {{devSecOpsSteps.staticAnalysis(devSecOpsApi)}} in one stage instead of the unit test and the three scan calls, and {{devSecOpsSteps.dynamicAnalysis(devSecOpsApi)}} instead of the three test calls and DAST; they follow the same switches, {{devSecOpsApi.parallelScans()}} and {{devSecOpsApi.parallelTests()}}.
+Below {{devSecOpsStepApi}}, a custom Jenkinsfile can call individual library methods itself, as it could before {{devSecOpsStepApi}}; such a Jenkinsfile has its key checked once, when {{configure()}} reads it, and has no {{failPipelineIfStepFail}}. Import the library and use {{devSecOpsApi}}, the global variable that holds the services and every helper method. The five entry points are thin declarative skeletons built on top of it and on {{devSecOpsSteps}}, which carries one method per stage. {{devSecOpsSteps}} holds no state of its own: every one of its methods takes the {{devSecOpsApi}} instance to work with, so a custom pipeline calls {{devSecOpsSteps.sast(devSecOpsApi)}}, never {{devSecOpsSteps.sast()}}. A custom Jenkinsfile can call {{devSecOpsSteps.staticAnalysis(devSecOpsApi)}} in one stage instead of the unit test and the three scan calls, and {{devSecOpsSteps.dynamicAnalysis(devSecOpsApi)}} instead of the three test calls and DAST; they follow the same switches, {{devSecOpsApi.parallelScans()}} and {{devSecOpsApi.parallelTests()}}.
 
 {code:groovy}
 @Library('DevSecOpsJenkinsLibrary') _
@@ -4281,14 +4539,19 @@ h3. Complete method reference
 
 ||Method||Description||
 |{{initialize()}}|Set the tool environment variables, merge the configuration of the pipeline keys, or without a key of {{devsecops_config.yaml}} (else {{config.yaml}}) with the bundled defaults, write {{pipeline-config.yaml}}, check that the Nexus IQ GoldenFix pipeline has an application and scan patterns for every service, apply the library policy, detect OS|
+|{{validateConfig(String variant, Map config)}}|Check the configuration of the Jenkinsfile on its own, before OneView is read: a pipeline key must be written as a key of OneView, and a Jenkinsfile without a key must name {{agentNames}}. The five entry points and {{devSecOpsStepApi.configure()}} call it before {{configure()}}; a custom Jenkinsfile may call it, and need not|
 |{{configure(String variant, Map config)}}|Read the documents of {{config.pipelineKey}} or {{config.pipelineKeys}} from ITSS COE OneView, or without a key keep {{projectNames}}, {{agentNames}} and {{securityPipeline}} of the Jenkinsfile ({{agentNames}} is required), check them against the variant ({{full}}, {{security}}, {{extended}}, {{sast}}, {{nexusiq}}), select the report variant and keep the entry point configuration; call it before {{initialize()}}|
 |{{settingsPlace()}}|Where the settings of the run live, for messages: OneView, or the file read without a key|
+|{{pipelineConfig()}}|The configuration of the entry point after {{configure()}}: what the Jenkinsfile passed, with {{projectNames}}, {{agentNames}} and {{securityPipeline}} as the run uses them|
+|{{pipelineTypeOf(def keys)}}|Read the configuration of the pipeline keys from OneView and return the pipeline type of the first key ({{full}}, {{security}}, {{extended}}, {{sast}}, {{nexusiq}}), empty without a key; a {{configure()}} that follows with the same keys uses this read and does not ask OneView again. {{devSecOpsStepApi.configure()}} calls it|
+|{{verifyPipelineKey(def keys, String step)}}|The check before a step of {{devSecOpsStepApi}}: the keys must be all the keys the run read its configuration with, and OneView is asked for them again; otherwise the build stops with a message that names the step|
+|{{stageStatus(String name)}}, {{stageReason(String name)}}|The result of a stage by its name in the report ({{PASS}}, {{WARN}}, {{FAIL}}, {{BLOCKED}}, {{NOT_REQUIRED}}, or {{SKIP}} when it did not run) and the reason recorded for it, empty without one|
 |{{runStage(String name, Closure body)}}|Run a stage body with the bookkeeping: start, result, duration, and a red stage on an exception|
 |{{eachProject(Closure body)}}|Run the body once per configured project, switching the project context first|
 |{{finishPipeline(Map options)}}|Report, release gate verdict, metrics, the report upload to OneView ({{sendOneViewReport()}}), artifact archiving and workspace cleanup in one call|
 |{{deployTarget()}}|{{vm}} or {{openshift}} for the current project|
-|{{nexusDeliveryEnabled()}}|{{false}} when {{delivery.nexusDeliveryEnabled}}, or without it {{deploy.<target>.rd.nexusDeliveryEnabled}}, is false for the current project|
-|{{nexusDeliverySetting()}}|The name of the setting {{nexusDeliveryEnabled()}} read, for a log line|
+|{{nexusDeliveryEnabled()}}|{{false}} when {{delivery.enabled}}, {{delivery.nexusDeliveryEnabled}}, {{deploy.openshift.rd.nexusDeliveryEnabled}} or {{deploy.vm.rd.nexusDeliveryEnabled}} is false for the current project|
+|{{nexusDeliverySetting()}}|The name of the setting that switched the delivery off, the first of the four in that order, for a log line; with the delivery on, {{delivery.nexusDeliveryEnabled}} when it is set, else {{deploy.<target>.rd.nexusDeliveryEnabled}}|
 |{{notRequired(String reason)}}|Log the reason and mark the current project not required in the current stage; the stage ends {{NOT_REQUIRED}} when every project is|
 |{{nodeBuildRequired()}}|{{true}} when a service of the run needs the Node.js build in this pipeline; the {{when}} guard of the Node.js build stage. It runs no step and logs nothing|
 |{{nodeBuildEnabled()}}|{{true}} when {{build.node.enabled}} is true for the current project|
@@ -5055,6 +5318,30 @@ Each pull request decoration that added a comment or created its pull request is
 * *"[SECURITY-PR] The decoration of pull request <address> was not recorded: <reason>"*: an error outside the report step itself. The decoration goes on; send the line to the DevSecOps team.
 * *No line, and OneView shows no decoration for the run:* the run has no pipeline key, as for the report upload, no name holds an address, or no decoration added a comment or created a pull request, for example in a second run of the same commit. With several keys of the {{Jenkinsfile}} a decoration goes only to the pipeline of the key whose configuration holds its service; a {{DSO_PIPELINE_KEY}} or {{PIPELINE_KEY}} of the job sends every decoration of the run to the pipeline of that key, with no hint in the line *Reporting the decoration*, so the other pipelines show none: remove it from the job, as the line *holds one of the <n> pipeline keys of the Jenkinsfile* says.
 
+h3. "[ONEVIEW] <step>: no pipeline key. Every call of devSecOpsStepApi carries the pipeline key of OneView"
+
+A call of {{devSecOpsStepApi}} in the Jenkinsfile has no {{pipelineKey}} and no {{pipelineKeys}}, or hands over an empty value. Every call carries the key that {{configure()}} was given; the message shows the call with its key. Write the key once, in a variable before {{pipeline {}}}, and hand that variable to every call, as {{examples/CustomPipeline/Jenkinsfile}} does. "[API] <step>: the run is not configured" means that the Jenkinsfile calls a step without {{devSecOpsStepApi.configure(...)}} before {{pipeline {}}}.
+
+h3. "[ONEVIEW] <step>: ... is not a pipeline key this run read its configuration with" or "the call carries 1 of the 2 pipeline keys of this run"
+
+The call carries a key of OneView, but not the keys of this run: the key of another pipeline or of another service, or one key of a run that {{configure()}} started with several. A step works on every service of the run, so every call carries exactly what {{configure()}} was given. The message names the keys of the run by their hint.
+
+h3. A step of devSecOpsStepApi stops with "[ONEVIEW] Key ... was invalidated" or "could not be read from OneView" in the middle of a build
+
+{{devSecOpsStepApi}} asks OneView for the key before every step. The key was invalidated in OneView while the build ran, or OneView could not be reached at that moment; the stages that ran before keep their results, and no later step runs. {{finish()}} in {{post { always }}} still writes the report and then fails the build with the same reason. For an invalidated key, put the new key of the product page into the Jenkinsfile; for a OneView that cannot be reached, start the build again when it answers, and escalate to the DevSecOps team when it does not.
+
+h3. "[API] <step>: '<stage>' is WARN - the pipeline stops because failPipelineIfStepFail is true"
+
+Not an error of the library: the call sets {{failPipelineIfStepFail: true}} and a stage of that step ended orange, blocked or red. The report shows the stage with its reason, which says what to correct, followed by "The pipeline was stopped after this step: failPipelineIfStepFail is true." Without the parameter, or with {{false}}, the pipeline goes on after an orange stage and the release gate blocks the release, as in the five pipelines.
+
+h3. "[WARN] [API] <step>: <name> is not a parameter of this step and is ignored"
+
+The call hands over a name that the step does not know, most often a misspelt {{failPipelineIfStepFail}} or a parameter of another step. The step ran with its defaults; the line lists the parameters it takes.
+
+h3. A pipeline built with devSecOpsStepApi shows grey boxes in its report
+
+The Jenkinsfile calls {{devSecOpsApi}} or {{devSecOpsSteps}} itself next to {{devSecOpsStepApi}}. Those calls work on a second instance with an empty state ([One devSecOpsApi instance per build|#ch21]), so what they ran is missing from the report, the release gate and the metrics. Call {{devSecOpsStepApi}} only. A grey box is also correct for a stage that the pipeline never calls.
+
 h3. "The last successful build of ... has no pipeline-config.yaml"
 
 The extended pipeline copies {{pipeline-config.yaml}} from the security job the portal names, and the last successful build of that job was made by a library before the OneView integration. Run the security job once.
@@ -5077,6 +5364,33 @@ javaPath: /usr/lib/jvm/java-17-openjdk
 h3. "Unit tests failed (script returned exit code 1)"
 
 The test command returned a non-zero exit code. The stage is orange, not red: Nexus IQ, SAST, SonarQube, the snapshot delivery and the RD deployment still run, and only the Nexus release and the QC deployment are blocked. Open the console output of the stage for the failing tests. When Gradle stops at {{jacocoTestCoverageVerification}}, the coverage rule of your own build is stricter than the run allows; the library checks the coverage itself, so the task is not required in {{tests.unitTests}}.
+
+In a run without a key, {{tests.unitTests.failPipelineOnTestFailure: true}} makes the same failure stop the pipeline: the stage records "Unit tests failed (<reason>), pipeline was stopped", the build ends with "[TEST] Unit tests failed (<reason>)", and the later stages do not run. Remove the key from {{devsecops_config.yaml}}, or set it to {{false}}, to get the orange stage back.
+
+h3. "[NODE] Verifying Node.js environment" and then "node: command not found"
+
+The service sets {{build.node.enabled: true}}, so its Gradle or Maven build and its unit test command run with the Node.js of the service and check it first with {{node -v}} and {{npm -v}}. Neither {{build.node.nodePath}} nor {{build.node.installationName}} is set, for the service or in the Library defaults ("[NODE] nodePath and installationName are empty. Using Node.js available in agent PATH."), and the agent has no Node.js on its {{PATH}}; or the path or the installation that is set holds none. Set one of the two for the service, or ask the DevSecOps team for a NodeJS installation on the agent. A build or a test command that is cancelled after 30 minutes ran into {{build.node.timeoutMin}}: raise it for the service.
+
+h3. "[NEXUS] No explicit project version found in pom.xml" and the other lines of delivery.useProjectVersion
+
+A service of a run without a key sets {{delivery.useProjectVersion: true}}, and stage 6 could not take the snapshot version from the build files:
+* "No explicit project version found in pom.xml": the project inherits its version from the {{<parent>}}. Give the project its own {{<version>}}.
+* "Maven version requires property resolution: <version>" or "Gradle version requires evaluation: <version>": the version is built from a property or an expression. Write it as a literal, or remove {{delivery.useProjectVersion}}.
+* "No literal project version found in Gradle build files or gradle.properties": neither {{build.gradle}}, {{build.gradle.kts}} nor {{gradle.properties}} sets {{version}} to a literal.
+* "Invalid artifact version: '<version>'": the version holds other characters than letters, digits and {{. _ + -}}, or is empty.
+* "Unsupported version source: <tool>": the service is built with another tool than Maven or Gradle. Remove {{delivery.useProjectVersion}}.
+
+h3. "Unsupported credentials type '<value>'. Supported values: usernamePassword, secretText."
+
+{{asoc.credentialsType}} of the library defaults ({{resources/com/bbh/devsecops/defaults.yaml}}) holds another value than {{secretText}} or {{usernamePassword}}, so SAST and DAST cannot sign in to AppScan on Cloud. The DevSecOps team corrects it in the library; a service cannot set it, and OneView has no field for it. With {{usernamePassword}} and no {{asoc.token}} the sign-in stops with "asoc.token is not set in resources/com/bbh/devsecops/defaults.yaml of the library: with asoc.credentialsType usernamePassword it names the Jenkins Username with password credential that holds the Key ID and the key secret".
+
+h3. "SonarQube quality gate is TIMEOUT" or "is ERROR"
+
+{{TIMEOUT}}: SonarQube did not publish the quality gate within {{tools.sonar.qualityGate.timeoutMinutes}} of the Library defaults (5 minutes). The analysis of a large project can take longer: the DevSecOps team raises the value in OneView under Admin, Library defaults (block *SonarQube quality gate*), and a service of a run without a key raises its own {{timeoutMinutes}}. {{ERROR}}: the answer of SonarQube could not be read; the lines "[POLICY] Exception:" and "[POLICY] Details:" before it name the cause, usually a missing webhook of SonarQube to Jenkins or an analysis that did not start. Both leave the stage orange and block the release and QC.
+
+h3. The AppScan setup cannot fetch the password of the proxy account
+
+The console ends the AppScan setup with "[ERROR] Failed to retrieve proxy password." (Linux and macOS) or "Failed to retrieve proxy password" (Windows). The library asks the OIS host for the password with the API key that BBH registered for {{qcoisapi.bbh.com}}. When the field *OIS host* of the Library defaults of OneView names another host, such as the earlier {{oisapi.bbh.com}}, that host does not know the key: the DevSecOps team sets the field to {{qcoisapi.bbh.com}}, or clears it, in OneView under Admin, Library defaults. Otherwise the certificate files of the proxy account on the agent are the item to escalate, with the agent label.
 
 h3. "[NODE] <service>: build.node.enabled is not set - no Node.js build"
 
@@ -5141,7 +5455,7 @@ The Jenkins sandbox rejected a signature. The library is tested against the real
 
 h3. SAST stage takes very long or times out
 
-* Default {{sast.pollTimeoutMin}} is 50 minutes. With a pipeline key it is a Library default of OneView, which the DevSecOps team changes in OneView under Admin, Library defaults; without a key it is a library default ({{resources/com/bbh/devsecops/defaults.yaml}}) that only the DevSecOps team can change.
+* Default {{sast.pollTimeoutMin}} is 50 minutes. With a pipeline key it is a Library default of OneView, which the DevSecOps team changes in OneView under Admin, Library defaults; without a key it is a library default ({{resources/com/bbh/devsecops/defaults.yaml}}) that only the DevSecOps team can change, and a service whose scan takes longer sets {{asoc.pollTimeoutMin}} in {{devsecops_config.yaml}}.
 * The IRX generation step (compile via Gradle + AppScan prepare) can take 10–20 minutes on large projects.
 * In the *Static analysis* stage the status poll runs in the SAST branch right after the queue, while the other branches run; in the fallback order, when the workspace could not be copied, it starts after SonarQube and its timeout counts from then.
 
@@ -5395,6 +5709,7 @@ h3. What it runs
 |{{test/sandbox/SastCompileScenarios.groovy}}|The SAST compile of each build tool on a Linux agent: an Android service compiles as a Gradle one with {{asoc.gradle}}, else {{build.gradle}}, and then runs the Liquibase SAST step of {{asoc.liquibase}}, else {{build.liquibase}}; an npm, pip, iOS or Flutter service, also named by an alias, prepares its IRX archive from the sources with one {{[SAST]}} line and no Gradle, Maven or Liquibase step; {{asoc.doCompile: false}}, the Gradle, Maven, Liquibase, SQL and .NET services and the Windows agent run as before; {{BuildUtils.sastCompiles}}, and {{nodeBuildNeeded}} and {{sastCompileOverrides}}, which answer as before; the SAST scanning pipeline with these services, also with their Node.js builds and a run with a pipeline key, and the security pipeline with the SAST copy and with a copy that fails|
 |{{test/sandbox/PullRequestDecorationScenarios.groovy}}|The record that {{SecurityPullRequestService}} hands to its {{DecorationRecorder}} for each pull request it decorates: the pull request of the analysed branch, the GoldenFix pull request or {{security-static-<service>}} and {{security-dast-<service>}}, found open or created by the library; a record only for a decoration that added a comment or created its pull request, also over two services and in a second run; the cuts of the texts, the first 200 findings, the repository address without user name and password, a recorder that fails, an abort, and a service without a recorder, whose comments and console lines stay the same|
 |{{test/sandbox/PipelineScenarios.groovy}}|The five entry points run end to end under the real sandbox, green and orange, the Nexus IQ GoldenFix pipeline also with a failing build, including the report, the release gate, the metrics, the deployments and the GoldenFix pull request of the Nexus IQ GoldenFix pipeline, and match their golden runs: those of the first four entry points recorded before the OneView integration, those of the Nexus IQ GoldenFix pipeline when it was added, and the shared catalog run of two services when shared version catalogs were added; and, without a key, the full, security, extended, SAST and Nexus IQ GoldenFix pipelines over {{devsecops_config.yaml}} or {{config.yaml}} against the same golden files. Runs without a golden file check single features, among them the Node.js build in the full, SAST, Nexus IQ GoldenFix and extended pipelines. The base runs set {{staticAnalysis.parallel}} and {{dynamicAnalysis.parallel}} to false in the defaults of the run, so they keep the order of the golden runs. Twins of the green and orange full, security and extended runs run their stages at the same time and give the release gate, the metrics and the report of their golden file and its steps in another order, which the orange full twin also pins in {{full-pipeline-orange-parallel-stages.txt}}; focused runs cover the failed copy of the workspace, the compile fallback, the environment override, a service that opts out, a wrong value, a SAST failure before and after its scans are queued, SonarQube waiting for the unit tests, GoldenFix and the AppScan settings per service. Every run checks the Manual Actions vs DevSecOps table against the stage results of its log, and that its report is uploaded to OneView once for each pipeline key of its Jenkinsfile, with the keys in the payloads only; a run without a key uploads nothing|
+|{{test/sandbox/StepApiScenarios.groovy}}|{{devSecOpsStepApi}}: the stages of each of the five pipelines called one by one, green and orange, and those of the full pipeline also with the stages at the same time, run the same steps and write the same log, release gate, metrics and report as the entry point, with only the key checks and the lines of the API added; the pipeline key on every call (a call without a key, with a text that is no key, with a key of another run, with some of the keys, a key that OneView invalidates while the pipeline runs, a OneView that cannot be reached, and {{finish()}} with a refused key); {{failPipelineIfStepFail}} ({{true}} on an orange step, on a green run and on the release, {{false}}, a value that is neither, a misspelt name); what a step returns, {{releaseAllowed()}}, the Monitor stage run first for a step that needs it, the defaults per pipeline type, {{vmMode}}, {{setupTools}}, {{artifacts}} and the static security pull request published once; {{examples/CustomPipeline/Jenkinsfile}} run as it is, and {{documentation.md}} showing that file byte for byte|
 |{{test/sandbox/OneViewScenarios.groovy}}|Every failure of the read of ITSS COE OneView (keys, answers, an unreachable or failing portal, the address, agents), the read in place, the query script holding no key, and the extended handoff; the new and the former names of the Jenkins variables and of the settings block ({{ONEVIEW_URL}} before {{DSO_PORTAL_URL}} and, for the report upload, {{PORTAL_URL}}, {{oneview.url}} and {{portal.url}}; {{ONEVIEW_AGENT}} before {{DSO_PORTAL_AGENT}}): the new name wins, the former name alone still works and is named with the way to rename it, a new name that is blank or not an address is passed over for a usable former one, two equal values name the former variable as removable, and no refused value is repeated; the address read again on the agent of the read; the report upload, which takes a former name as before the rename, also with a value that the new name refuses, and never prints such an address; the pipeline key of the upload ({{DSO_PIPELINE_KEY}}, {{PIPELINE_KEY}}, the keys of the Jenkinsfile with one upload each, the settings block), the line for a variable that holds a key of the Jenkinsfile, a failed upload of one key and the time limits of {{curl}}; the place a line names for the settings block; every kind of line logged once per build; the Nexus IQ GoldenFix entry point names its own call when the key is missing, refuses a key of another pipeline type and stops at the start for a service it would not scan, and another entry point refuses its key; and the runs without a key, with how the library chooses a value: a name of {{projectNames}} that the file does not have, a value of the wrong kind that falls back to the default, and the keys that equal the library default or the auto-detected value|
 |{{test/sandbox/OneViewDecorationScenarios.groovy}}|The report of each pull request decoration to ITSS COE OneView by {{OneViewDecorationReporter}}: one POST to {{/api/dso/bitbucket/pull-requests/decorate}} with the record, the pipeline key, the job, the build, the branch and the commit, the JSON document, the step on Linux and on Windows with its time limits and the removal of its files, and a key that is never printed; the key of the job, the key of the Jenkinsfile whose configuration holds the service, the settings block and no key; the address of the report upload with its former names, and the line of an address that cannot be used in the words of the decorations; a failed report, after which the run reports nothing more, a pull request known by its number and an abort; and the reporter that {{devSecOpsApi}} passes to every {{SecurityPullRequestService}}, also in a parallel branch|
 |{{test/sandbox/DatabaseUnitScenarios.groovy}}, {{test/sandbox/DatabaseScenarios.groovy}}|The settings, parsers, static checks and scripts of the database block, and the three repository layouts of [Integration Guide: SQL and PL/SQL with Liquibase|#ch14] in the five pipelines with fake Liquibase and utPLSQL output, pinned by {{test/sandbox/golden/database-*.txt}}; a Liquibase service without a database block, and the examples of the chapter compared with {{test/fixtures/database}}|
