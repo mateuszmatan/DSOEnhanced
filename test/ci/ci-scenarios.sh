@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Runs the scripts of the CI build against fakes: test/setup-tools.sh fills a tool folder from
-# file:// mirrors while every http and https address is refused, ci/junit.py turns a log into
-# JUnit, ci/generated-files.sh refuses changed committed files and tools/check-shared-files.sh
-# compares the shared files of three source folders.
-# Usage: bash test/ci/ci-scenarios.sh
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$T"' EXIT

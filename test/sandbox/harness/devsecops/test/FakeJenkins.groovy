@@ -406,18 +406,6 @@ class FakeScript extends GroovyObjectSupport implements Serializable {
     List<Map> stepArgs = []
     def step(Map args) { stepArgs << args; calls << "step ${args.get('$class')}".toString() }
 
-    /**
-     * interleave lets the branches of a parallel step take turns as on an agent with free executors:
-     * a branch whose waitUntil is false lets the next branch that has not started run before it checks
-     * again, after waitSleepMs. The branch it lets run, and every branch that one lets run in turn, ends
-     * before the waiting branch checks again: the waiting branch sees one branch ended while another has
-     * not ended only when the other one has not started yet, as Nexus IQ with parallelOrder
-     * [SCA (SonarQube), Unit tests], or is a branch that let it run, directly or through others. Such a
-     * branch cannot end before the waiting one, so a parallelOrder in which a branch is let in by a
-     * branch it waits for, for example [Dependencies scan (Nexus IQ), SCA (SonarQube)], fails with
-     * waitUntil never became true. parallelOrder names the branches that start first. Off by default,
-     * so the branches run one after another in the order of the map.
-     */
     boolean interleave = false
     List<String> parallelOrder = []
     long waitSleepMs = 0L
@@ -551,13 +539,6 @@ class LibraryClassesWhitelist extends Whitelist {
     boolean permitsStaticFieldSet(Field field, Object value) { library(field.declaringClass) }
 }
 
-/**
- * The library globals of one build. Jenkins keeps a global in the binding of the script that first
- * reads it, and every vars script owns a private binding, so the same name resolves to a different
- * instance depending on who asks. The registry reproduces that: {@code create} always hands out a
- * fresh script, while {@code shared} holds the globals contributed by plugins, which resolve from
- * the Run and are therefore the same object everywhere.
- */
 class VarRegistry implements Serializable {
 
     Map<String, Class> types = [:]
@@ -576,10 +557,6 @@ class VarRegistry implements Serializable {
     }
 }
 
-/**
- * The binding of the Jenkinsfile itself: it caches the globals the Jenkinsfile reads, and anything
- * put into it stands for a plugin global and is visible to every script of the build.
- */
 class VarBinding extends LinkedHashMap<String, Object> {
 
     VarRegistry registry

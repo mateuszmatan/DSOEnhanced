@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""
-BBH DevSecOps Documentation Renderer: Markdown to Enterprise HTML
-Converts user-friendly markdown documentation into a self-contained,
-high-quality, professional HTML documentation page with BBH styling.
-"""
 
 import sys
 import re
@@ -369,7 +364,6 @@ pre code {
 def render_markdown_to_html(md_path, html_path, title, subtitle):
     raw_md = Path(md_path).read_text(encoding="utf-8")
 
-    # Extract headings for Table of Contents
     toc_items = []
     for line in raw_md.splitlines():
         m = re.match(r'^(#{2,3})\s+(.+)$', line)
@@ -395,13 +389,10 @@ def render_markdown_to_html(md_path, html_path, title, subtitle):
 
     processed_md = re.sub(r'>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*\n((?:>.*\n?)+)', alert_sub, raw_md)
 
-    # Convert markdown to HTML body
     body_html = markdown.markdown(processed_md, extensions=['tables', 'fenced_code', 'toc'])
 
-    # Wrap tables in table-wrapper
     body_html = re.sub(r'(<table>.*?</table>)', r'<div class="table-wrapper">\1</div>', body_html, flags=re.DOTALL)
 
-    # Build Sidebar Navigation
     toc_html_list = []
     for level, h_text, anchor in toc_items:
         indent = "style='padding-left: 20px; font-size: 0.8rem;'" if level == 3 else ""

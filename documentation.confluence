@@ -5694,7 +5694,7 @@ h3. What it runs
 |{{test/checks/jdk-whitelist.groovy}}|Every JDK constructor, static method and static field is on the script-security whitelist|
 |{{test/checks/architecture.sh}}|Adapters depend on the core and the ports, never the other way round|
 |{{test/checks/vars-api.sh}}|The shared methods resolve, every entry point declares its stages in order (the full pipeline equals security plus extended), a method that a custom Jenkinsfile may call keeps its former name as an alias of the new one ({{sendPortalReport()}} calls {{sendOneViewReport()}}), and every manifest updater is wired into the GoldenFix service|
-|{{test/checks/no-comments.sh}}|No comments and no commented-out code in {{src}} and {{vars}}|
+|{{test/checks/no-comments.sh}}|No comments, no docstrings and no commented-out code in the Groovy code, the shell scripts and the Python tools of the repository, and no comment line in a script that the library holds as text|
 |{{test/checks/ascii.sh}}|{{src}} and {{vars}} hold printable ASCII only|
 |{{test/checks/docs-html.sh}}|{{documentation.html}} is the rendering of {{documentation.confluence}}; the check regenerates it when it is not|
 |{{test/checks/docs-md.sh}}|{{documentation.md}} is the Markdown rendering of {{documentation.confluence}}; the check regenerates it when it is not|

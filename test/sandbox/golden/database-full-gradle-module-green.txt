@@ -37,13 +37,11 @@ sh #!/usr/bin/env bash
                     JAVA_HOME_SELECTED=""
                     
                     if [[ $BUILD_SYSTEM == 'maven' ]]; then
-                         # Try maven.compiler.release
                         JAVA_VERSION="$(
                             sed -n                                 's:.*<maven.compiler.release>[[:space:]]*\([^<]*\)[[:space:]]*</maven.compiler.release>.*:\1:p'                                 pom.xml |
                             head -n 1
                         )"
          
-                        # Try java.version
                         if [ -z "$JAVA_VERSION" ] || echo "$JAVA_VERSION" | grep -q '\${'; then
                             JAVA_VERSION="$(
                                 sed -n                                     's:.*<java.version>[[:space:]]*\([^<]*\)[[:space:]]*</java.version>.*:\1:p'                                     pom.xml |
@@ -51,7 +49,6 @@ sh #!/usr/bin/env bash
                             )"
                         fi
          
-                        # Try maven.compiler.target
                         if [ -z "$JAVA_VERSION" ] || echo "$JAVA_VERSION" | grep -q '\${'; then
                             JAVA_VERSION="$(
                                 sed -n                                     's:.*<maven.compiler.target>[[:space:]]*\([^<]*\)[[:space:]]*</maven.compiler.target>.*:\1:p'                                     pom.xml |
@@ -59,7 +56,6 @@ sh #!/usr/bin/env bash
                             )"
                         fi
          
-                        # Try maven.compiler.source
                         if [ -z "$JAVA_VERSION" ] || echo "$JAVA_VERSION" | grep -q '\${'; then
                             JAVA_VERSION="$(
                                 sed -n                                     's:.*<maven.compiler.source>[[:space:]]*\([^<]*\)[[:space:]]*</maven.compiler.source>.*:\1:p'                                     pom.xml |
@@ -97,7 +93,6 @@ sh #!/usr/bin/env bash
                             )"
                         fi
          
-                        # Check gradle.properties as another source
                         if [ -z "$JAVA_VERSION" ] && [ -f "gradle.properties" ]; then
                             JAVA_VERSION="$(
                                 sed -nE                                     's/^[[:space:]]*(javaVersion|java.version)[[:space:]]*=[[:space:]]*([^[:space:]]+).*/\2/p'                                     gradle.properties |
@@ -515,7 +510,6 @@ if [ "false" = "true" ]; then
     SCAN_DIR="$WORKSPACE"
     
 else    
-    # Prevent AppScan from automatically loading appscan-config.xml from the current directory.
     APPSCAN_CONFIG_ARGS=(-nc)
 
     echo "===== Create staged AppScan source directory ====="
@@ -734,7 +728,6 @@ if [ "false" = "true" ]; then
     SCAN_DIR="$WORKSPACE"
     
 else    
-    # Prevent AppScan from automatically loading appscan-config.xml from the current directory.
     APPSCAN_CONFIG_ARGS=(-nc)
 
     echo "===== Create staged AppScan source directory ====="

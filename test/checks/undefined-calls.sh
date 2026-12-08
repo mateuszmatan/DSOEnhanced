@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Fails when a class calls a method on itself that is declared nowhere in src.
-# Groovy compiles such a call dynamically, so groovyc stays silent, while the
-# Jenkins sandbox rejects it at runtime with
-# "Scripts not permitted to use method groovy.lang.GroovyObject invokeMethod".
-# A method that an interface (a port) declares without a body is not a call.
 cd "$(dirname "$0")/../.." || exit 1
 python3 - <<'PY' || exit 1
 import re, glob, sys

@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Prepares the agent of a CI build for test/run-all.sh: checks the commands the suite calls,
-# creates build/ci/venv with the newest Python 3.8 or later of the agent and the markdown version
-# of tools/requirements-docs.txt (through PIP_INDEX_URL when it is set; that markdown version needs
-# Python 3.11 or later), writes build/ci/env.sh, which puts that Python first on the PATH, and fills
-# or checks the tool folder with test/setup-tools.sh. A missing command or tool fails this step,
-# not the suite.
-# Usage: bash ci/prepare.sh
 cd "$(dirname "$0")/.." || exit 1
 ROOT="$(pwd)"
 mkdir -p build/ci
