@@ -102,10 +102,10 @@ curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxypass" -H "A
 ---
 [SH]
 set +x
-curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxypass" -H "Authorization: Bearer BEARER-TOKEN" -H "Accept: application/json" -F "fileToUpload=@/ws/demo-scan.irx" "https://bbh.cloud.appscan.com/api/v4/FileUpload"
+curl -s -S -x "http://tstproxy.bbh.com:9090" -U "PROXY_ASOCJenk:proxypass" -H "Authorization: Bearer BEARER-TOKEN" -H "Accept: application/json" -F "uploadedFile=@/ws/demo-scan.irx" "https://bbh.cloud.appscan.com/api/v4/FileUpload"
 ---
 [WRITEFILE sast_payload.json]
-{"FileId":"FILE-ID","ScanName":"demo-scan-sast","AppId":"APP-ID","ClientType":"api","FullyAutomatic":true}
+{"ApplicationFileId":"FILE-ID","ScanName":"demo-scan-sast","AppId":"APP-ID","ClientType":"api","FullyAutomatic":true}
 ---
 [SH]
 set +x

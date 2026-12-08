@@ -36,16 +36,18 @@ sh #!/usr/bin/env bash
 set -euo pipefail; set -x
 mkdir -p "$APPSCAN_LOG_DIR"
 chmod +x DevSecOpsJenkinsLibrary/get-a2a-password.sh 2>/dev/null || true
-PROXY_PASS="$(cat DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.keypsw | DevSecOpsJenkinsLibrary/get-a2a-password.sh     -a oisapi.bbh.com     -c DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.cert.pem     -k DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.key.pem     -A "9hV0qzEV9kou36xWP+TtBA6OWUKFuaq6J1jNgQ05Bjw="     -p)"
+set +x
+PROXY_PASS="$(cat DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.keypsw | DevSecOpsJenkinsLibrary/get-a2a-password.sh     -a qcoisapi.bbh.com     -c DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.cert.pem     -k DevSecOpsJenkinsLibrary/PROXY_ASOCJenk.key.pem     -A "FynfHBUVIFx16NED4xxxXr6WnG5gSTaxM57Sr6eV+gM="     -p)"
 if [[ "$PROXY_PASS" == *"error"* ]]; then echo "[ERROR] Failed to retrieve proxy password."; exit 1; fi
 printf '%s' "$PROXY_PASS" > "$APPSCAN_LOG_DIR/proxy.pass"
 chmod 600 "$APPSCAN_LOG_DIR/proxy.pass"
+set -x
 
 sh #!/usr/bin/env bash
 set -euo pipefail; set -x
 mkdir -p "$APPSCAN_TOOLS_DIR" "$APPSCAN_LOG_DIR" "$APPSCAN_HOME_DIR" "$APPSCAN_BIN_DIR"
 rm -f "$APPSCAN_TOOLS_DIR/sa.zip" || true
-curl -fsSL "$SA_LINUX_URL" -o "$APPSCAN_TOOLS_DIR/sa.zip"
+curl -k -fsSL "$SA_LINUX_URL" -o "$APPSCAN_TOOLS_DIR/sa.zip"
 if [ ! -s "$APPSCAN_TOOLS_DIR/sa.zip" ]; then echo "[ERROR] SAClientUtil archive missing or empty"; exit 1; fi
 unzip -oq "$APPSCAN_TOOLS_DIR/sa.zip" -d "$APPSCAN_TOOLS_DIR"
 APPSCAN_CMD="$(find "$APPSCAN_TOOLS_DIR" -type f -name appscan.sh | head -n 1)"

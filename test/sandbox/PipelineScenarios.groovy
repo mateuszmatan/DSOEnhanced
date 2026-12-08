@@ -183,7 +183,7 @@ Closure runPipeline = { Map spec ->
         if (text.contains('/api/v4/Scans/Sast/')) return '{"LatestExecution":{"Status":"Ready"}}'
         if (text.contains('/api/v4/Scans/Sast')) {
             Map payload = new groovy.json.JsonSlurper().parseText(j.files['sast_payload.json'] ?: '{}') as Map
-            String upload = j.calls.findAll { it.contains('/api/v4/FileUpload') }.collect { (it =~ /fileToUpload=@([^"]+)"/)[0][1] }.last()
+            String upload = j.calls.findAll { it.contains('/api/v4/FileUpload') }.collect { (it =~ /uploadedFile=@([^"]+)"/)[0][1] }.last()
             sastQueued << "${upload} ${payload.ScanName} ${payload.AppId}".toString()
             return '{"Id":"5f3c8a2e-1b4d-4c6e-9a7b-2d8e0f1a3b5c"}'
         }
@@ -811,6 +811,32 @@ check('full pipeline, Nexus delivery disabled for the only service: without a pi
                 && notDeployed == ['RD', 'QC'].collect { "[OPENSHIFT] backend-api: ${it} deployment not required - Nexus delivery is disabled by deploy.openshift.rd.nexusDeliveryEnabled and no buildTag is pinned".toString() }
                 && !(onlyBackend.openshift as FakeOpenShift).calls.any { it.startsWith('rollout') },
         [SNAPSHOT, RD, QC].collect { resultOf(onlyBackend, it) } + notDeployed)
+Map deliveryOff = focused([name: 'full pipeline, Nexus delivery disabled by delivery.enabled', buildNumber: 371, configure: { Map p ->
+    p.remove('gui')
+    (p['backend-api'] as Map).delivery = [enabled: false]
+}])
+check('full pipeline, Nexus delivery disabled by delivery.enabled: delivery.enabled: false stops the snapshot delivery as nexusDeliveryEnabled: false does, and the log names the setting',
+        resultOf(deliveryOff, SNAPSHOT) == 'NOT_REQUIRED'
+                && (deliveryOff.j as FakeScript).log.contains('[NEXUS] backend-api: Nexus delivery is disabled by delivery.enabled - the artifact is not published')
+                && !(deliveryOff.openshift as FakeOpenShift).calls.any { it.startsWith('startBuild') },
+        [resultOf(deliveryOff, SNAPSHOT)] + (deliveryOff.j as FakeScript).log.findAll { it.startsWith('[NEXUS]') })
+
+Map userPassword = focused([name: 'full pipeline, AppScan API key in a Username with password credential', buildNumber: 372,
+                            defaults: { Map d -> d.asoc = [credentialsType: 'usernamePassword', token: 'asoc-functional-user'] }])
+List userPasswordLogins = loginsOf(userPassword.j as FakeScript)
+check('full pipeline, AppScan API key in a Username with password credential: asoc.credentialsType usernamePassword of the Library defaults signs in with the Key ID and the secret of that one credential, and no asoc.keyId is needed',
+        userPasswordLogins && userPasswordLogins.every { it == 'withCredentials [asoc-functional-user]' }
+                && resultOf(userPassword, SAST) == 'PASS',
+        userPasswordLogins + [resultOf(userPassword, SAST)])
+
+Map wrongCredentialsType = runPipeline([var: 'devSecOpsPipeline', fail: false, job: 'CertScanner-devsecops-pipeline', params: [DEPLOY_HIGHER_ENV: true],
+                                        name: 'full pipeline, unknown AppScan credentials type', buildNumber: 373,
+                                        defaults: { Map d -> (d.asoc as Map).credentialsType = 'certificate' }])
+check('full pipeline, unknown AppScan credentials type: the sign-in stops and names the two supported values',
+        (wrongCredentialsType.j as FakeScript).log.any { it.contains("Unsupported credentials type 'certificate'. Supported values: usernamePassword, secretText.") }
+                || ((wrongCredentialsType.var as FakeCpsScript).stageFailures.join(' ') + wrongCredentialsType.crash).contains("Unsupported credentials type 'certificate'"),
+        [wrongCredentialsType.crash] + (wrongCredentialsType.var as FakeCpsScript).stageFailures)
+
 String onlyBackendDora = influxOf(onlyBackend.j as FakeScript).readLines().find { it.startsWith('dora,') } ?: ''
 check('full pipeline, Nexus delivery disabled for the only service: the dora point counts no deployment, because the deployment stages are NOT_REQUIRED',
         onlyBackendDora.contains(' deployment=0i,'), onlyBackendDora)
@@ -918,11 +944,20 @@ check('full pipeline, Node.js build for one service: the stage runs after Monito
                 && firstCall(nodeJenkins, 'sh [Node.js: npm run build]') < firstCall(nodeJenkins, 'sh [Gradle: ')
                 && nodeJenkins.calls.count { it.startsWith('sh [Node.js: npm ci]') } == 1,
         nodeSteps + [(nodeRun.var as FakeCpsScript).executedStages])
+boolean nodeBuildLine(def line) {
+    String text = line as String
+    return text.startsWith('[NODE]') && !text.startsWith('[NODE] Using ') && !text.startsWith('[NODE] Verifying ') && !text.startsWith('[NODE] nodePath and ')
+}
+
 check('full pipeline, Node.js build for one service: one [NODE] line per service, the other service is not required and the release gate allows',
-        nodeJenkins.log.findAll { it.startsWith('[NODE]') } == ['[NODE] gui: Node.js from installation NodeJS-20 in gui/frontend: npm ci && npm run build',
+        nodeJenkins.log.findAll { nodeBuildLine(it) } == ['[NODE] gui: Node.js from installation NodeJS-20 in gui/frontend: npm ci && npm run build',
                                                               '[NODE] backend-api: build.node.enabled is not set - no Node.js build']
                 && ((nodeJenkins.jsonFiles['release-gate.json'] as Map).allowed as boolean),
-        nodeJenkins.log.findAll { it.startsWith('[NODE]') })
+        nodeJenkins.log.findAll { nodeBuildLine(it) })
+check('full pipeline, Node.js build for one service: the Gradle build and the unit tests of that service run with the same Node.js on their PATH, verified first',
+        nodeJenkins.log.findAll { it == '[NODE] Using Jenkins Node.js installation: NodeJS-20' }.size() >= 2
+                && nodeJenkins.log.findAll { it == '[NODE] Verifying Node.js environment' }.size() >= 2,
+        nodeJenkins.log.findAll { (it as String).startsWith('[NODE] ') })
 
 Map nodeFailure = runPipeline([name: 'full pipeline, Node.js build failure', var: 'devSecOpsPipeline', fail: false, breakNode: true, job: 'CertScanner-devsecops-pipeline',
                                buildNumber: 358, params: [DEPLOY_HIGHER_ENV: true], configure: { Map p -> nodeOf(p, 'gui').node = [enabled: true] }])
@@ -957,7 +992,7 @@ check('SAST pipeline, Node.js build for the first service: the Node.js build run
                 && sastFirstJenkins.calls.count { it.startsWith('sh [Node.js: npm ci]') } == 1
                 && sastFirstJenkins.log.contains('[NODE] backend-api: the SAST scan does not compile this service - no Node.js build')
                 && irxExcluded(sastFirstJenkins) == ['node_modules', 'test,node_modules'],
-        irxExcluded(sastFirstJenkins) + sastFirstJenkins.log.findAll { it.startsWith('[NODE]') })
+        irxExcluded(sastFirstJenkins) + sastFirstJenkins.log.findAll { nodeBuildLine(it) })
 Map sastLast = sastRun('SAST pipeline, Node.js build for the last service', 90) { Map p ->
     nodeOf(p, 'backend-api').node = [enabled: true, nodePath: '/opt/node-20', npmrcCredentialsId: 'npmrc-file']
     (p.gui as Map).excludedDirs = 'node_modules'
@@ -968,10 +1003,10 @@ check('SAST pipeline, Node.js build for the last service: nodePath wins over the
         + 'Library defaults alone do not enable the build, and every IRX excludes node_modules',
         npmrcAt >= 0 && sastLastJenkins.calls[npmrcAt + 1] == 'withEnv [PATH+NODEJS=/opt/node-20/bin]'
                 && sastLastJenkins.calls[npmrcAt + 2].startsWith('sh [Node.js: npm ci]')
-                && sastLastJenkins.log.findAll { it.startsWith('[NODE]') } == ['[NODE] gui: build.node.enabled is not set - no Node.js build',
+                && sastLastJenkins.log.findAll { nodeBuildLine(it) } == ['[NODE] gui: build.node.enabled is not set - no Node.js build',
                                                                             '[NODE] backend-api: Node.js from /opt/node-20 in the workspace: npm ci && npm run build']
                 && irxExcluded(sastLastJenkins) == ['node_modules', 'node_modules'],
-        irxExcluded(sastLastJenkins) + sastLastJenkins.log.findAll { it.startsWith('[NODE]') } + (npmrcAt >= 0 ? sastLastJenkins.calls.subList(npmrcAt, npmrcAt + 3) : []))
+        irxExcluded(sastLastJenkins) + sastLastJenkins.log.findAll { nodeBuildLine(it) } + (npmrcAt >= 0 ? sastLastJenkins.calls.subList(npmrcAt, npmrcAt + 3) : []))
 Map sastIncluded = sastRun('SAST pipeline, Node.js build with included folders', 91) { Map p ->
     nodeOf(p, 'gui').node = [enabled: true]
     (p['backend-api'] as Map).includedDirs = 'src'
@@ -1001,7 +1036,7 @@ check('extended pipeline, Node.js build: the release stage builds no Node.js fro
                 && !extendedNodeJenkins.calls.any { it.startsWith('sh [Node.js: ') || it.contains('gradlew publish') || it.contains('mvn deploy') || it.startsWith('sh [Nexus release') }
                 && extendedNodeJenkins.log.contains("[NEXUS] gui: '${SNAPSHOT}' published no artifact of the service (nexus-delivery.json) - nothing is released".toString())
                 && extendedNodeJenkins.log.contains("[NEXUS] backend-api: an OpenShift service delivers the image that '${SNAPSHOT}' copied to Nexus - no artifact is released".toString()),
-        [extendedNode.crash, resultOf(extendedNode, RELEASE)] + extendedNodeJenkins.log.findAll { it.startsWith('[NODE]') || it.startsWith('[NEXUS]') })
+        [extendedNode.crash, resultOf(extendedNode, RELEASE)] + extendedNodeJenkins.log.findAll { nodeBuildLine(it) || it.startsWith('[NEXUS]') })
 
 Closure staticLog = { Map r -> (r.j as FakeScript).log.findAll { it.startsWith('[STATIC] ') } }
 Closure stagesOf = { Map r -> [(r.var as FakeCpsScript).executedStages, (r.var as FakeCpsScript).skippedStages] }
@@ -1066,9 +1101,9 @@ check('full pipeline, stage failure, parallel stages: a SAST failure before the 
                 && [UNIT, NIQ, SAST, SONAR].collect { resultOf(stopped, it) } == ['PASS', 'PASS', 'FAIL', 'PASS']
                 && stoppedJenkins.calls.any { it.startsWith('sh [Remove the SAST copy of the workspace]') },
         [stopped.crash, stoppedFailures, stagesOf(stopped), [UNIT, NIQ, SAST, SONAR].collect { resultOf(stopped, it) }])
-check('full pipeline, stage failure, parallel stages: release-gate.json lists the SAST failure, and pipeline_run counts the six stages that ran, Nexus IQ of the OpenShift service not required',
+check('full pipeline, stage failure, parallel stages: release-gate.json lists the SAST failure, and pipeline_run counts the six stages that ran, Build artifact among the passed ones even when no service has a Node.js build',
         (((stoppedJenkins.jsonFiles['release-gate.json'] as Map).violations as List).contains("stage '${SAST}' is FAIL".toString()))
-                && influxOf(stoppedJenkins).readLines().any { it.startsWith('pipeline_run,') && it.contains(',stages_total=6i,passed=4i,warned=0i,failed=1i,blocked=0i,skipped=0i,not_required=1i,') },
+                && influxOf(stoppedJenkins).readLines().any { it.startsWith('pipeline_run,') && it.contains(',stages_total=6i,passed=5i,warned=0i,failed=1i,blocked=0i,skipped=0i,not_required=0i,') },
         [stoppedJenkins.jsonFiles['release-gate.json']] + influxOf(stoppedJenkins).readLines().findAll { it.startsWith('pipeline_run,') })
 
 Map waitFails = parallelRun([name: 'full pipeline, SAST wait fails, parallel stages', breakSastWait: true, buildNumber: 366])

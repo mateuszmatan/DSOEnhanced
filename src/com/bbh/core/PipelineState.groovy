@@ -194,6 +194,9 @@ class PipelineState implements Serializable {
 
     @NonCPS
     private boolean notRequiredForAll(String name) {
+        if (name in ['Build artifact']) {
+            return false
+        }
         List names = (notRequiredProjects[name] ?: []) as List
         return names && projectsAllCfg.keySet().every { names.contains(it) }
     }

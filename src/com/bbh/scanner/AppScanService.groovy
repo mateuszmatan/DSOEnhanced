@@ -44,6 +44,8 @@ _OPTS="$APPSCAN_OPTS -Dhttp.proxyPassword=$_PP -Dhttps.proxyPassword=$_PP"'''
         script.env.APPSCAN_LOG_DIR = script.env.APPSCAN_LOG_DIR ?: "${workspace}/.appscan-logs"
         script.env.APPSCAN_HOME_DIR = script.env.APPSCAN_HOME_DIR ?: "${workspace}/.appscan-home"
         script.env.APPSCAN_BIN_DIR = script.env.APPSCAN_BIN_DIR ?: "${workspace}/.appscan-bin"
+        script.env.SA_LINUX_URL = state.cfg?.saClientUtil?.Linux ?: script.env.SA_LINUX_URL
+        script.env.SA_WIN_URL = state.cfg?.saClientUtil?.Windows ?: script.env.SA_WIN_URL
 
         loadCertsFromResources()
         fetchProxyPassword()
@@ -359,10 +361,10 @@ set +e
 env -u APPSCAN_DOMAIN \\
     PATH="\$APPSCAN_BIN_DIR:\$PATH" HOME="\$APPSCAN_HOME_DIR" USERPROFILE="\$APPSCAN_HOME_DIR" \\
     APPSCAN_OPTS="\$APPSCAN_OPTS" \\
-"\$APPSCAN_CMD_RUNTIME" prepare -s thorough "\${APPSCAN_CONFIG_ARGS[@]}" -n "\$APPSCAN_SCAN_NAME" -d . ${scoOption} \\
-    > "\$APPSCAN_LOG_DIR/prepare.log" 2>&1
+"\$APPSCAN_CMD_RUNTIME" prepare -X -s thorough "\${APPSCAN_CONFIG_ARGS[@]}" -n "\$APPSCAN_SCAN_NAME" -d . ${scoOption} \\
+    2>&1 | tee "\$APPSCAN_LOG_DIR/prepare.log"
     
-PREPARE_RC=\$?
+PREPARE_RC=\${PIPESTATUS[0]}
  
 set -e
  
@@ -424,16 +426,16 @@ echo "[INFO] IRX size: \$(wc -c < "\$WORKSPACE/\$APPSCAN_SCAN_NAME.irx" | tr -d 
         if (!script.fileExists(filePath)) script.error "[APPSCAN] File not found: ${filePath}"
 
         script.echo "[SAST] Uploading analysis file: ${filePath}"
-        String uploadResp = (callApi(curlCommand(acceptHeaders() + ["-F \"fileToUpload=@${filePath}\""], appscanApiUrl('FileUpload')), true) as String).trim()
+        String uploadResp = (callApi(curlCommand(acceptHeaders() + ["-F \"uploadedFile=@${filePath}\""], appscanApiUrl('FileUpload')), true) as String).trim()
         def fileId = readApiJson(uploadResp)?.FileId
         if (!fileId) script.error("[SAST] Unable to upload file to AppScan: ${RestClient.abbreviate(uploadResp, 300)}")
         script.echo "[SAST] File uploaded successfully. FileId: ${fileId}"
 
         String defaultName = "${script.env.APPSCAN_SCAN_NAME ?: 'sast-scan'}-sast"
         String scanName = ((state.cfg.sast?.scanName ?: '') as String).trim()
-        String finalScanName = scanName ? BuildUtils.scanName(scanName) : defaultName
+        String finalScanName = scanName ? buildScanName(scanName) : defaultName
         script.writeFile(file: 'sast_payload.json',
-                text: RestClient.toJson([FileId: fileId as String, ScanName: finalScanName, AppId: appId, ClientType: 'api', FullyAutomatic: true]))
+                text: RestClient.toJson([ApplicationFileId: fileId as String, ScanName: finalScanName, AppId: appId, ClientType: 'api', FullyAutomatic: true]))
         String response = (callApi(curlCommand(jsonHeaders() + ['-d @sast_payload.json'], appscanApiUrl('Scans/Sast')), true) as String).trim()
         String scanId = (readApiJson(response)?.Id ?: '') as String
         if (!scanId) script.error("[SAST] Error when starting SAST scan: ${RestClient.abbreviate(response, 300)}")
@@ -481,7 +483,19 @@ echo "[INFO] IRX size: \$(wc -c < "\$WORKSPACE/\$APPSCAN_SCAN_NAME.irx" | tr -d 
         }
         String scanId = scanId('sast')
         if (!scanId || scanId == 'NONE') script.error "[SAST] No scan ID available"
-        sastWait(scanId, (state.cfgDefaults.sast?.pollTimeoutMin ?: 50) as int, (state.cfgDefaults.sast?.pollIntervalSec ?: 30) as int)
+        int pollTimeoutMin = (
+            state.cfg?.asoc?.pollTimeoutMin
+                ?: state.cfgDefaults?.sast?.pollTimeoutMin
+                ?: 50
+        ) as int
+
+        int pollIntervalSec = (
+            state.cfg?.asoc?.pollIntervalSec
+                ?: state.cfgDefaults?.sast?.pollIntervalSec
+                ?: 30
+        ) as int
+
+        sastWait(scanId, pollTimeoutMin, pollIntervalSec)
         if (appId && state.sastScansByAppId.containsKey(appId)) {
             state.sastScansByAppId[appId].completed = true
         }
@@ -658,20 +672,36 @@ echo "[INFO] IRX size: \$(wc -c < "\$WORKSPACE/\$APPSCAN_SCAN_NAME.irx" | tr -d 
 
     void apiLogin(String type = 'DAST') {
         script.echo "[${type}] Starting API Authentication"
-        String keyId = BuildUtils.appScanKeyId(state.cfgDefaults)
-        if (!keyId) {
-            script.error "[${type}] asoc.keyId is not set in resources/${BuildUtils.defaultsResource()} of the library: the DevSecOps team sets there the Key ID of the AppScan on Cloud API key of the functional user"
-        }
-        String tmpDir = (script.env.WORKSPACE_TMP ?: "${script.env.WORKSPACE}@tmp") as String
-        String bodyFile = "${tmpDir}/asoc-api-key-login.json"
-        String response = ''
-        script.withCredentials([script.string(credentialsId: BuildUtils.appScanKeySecretCredentialsId(state.cfgDefaults), variable: 'APPSCAN_KEY_SECRET')]) {
-            try {
-                script.writeFile(file: bodyFile, text: RestClient.toJson([KeyId: keyId, KeySecret: script.env.APPSCAN_KEY_SECRET as String]))
-                response = (callApi(curlCommand(['-H "Content-Type: application/json"', "-d \"@${bodyFile}\""], appscanApiUrl('Account/ApiKeyLogin')), true) as String).trim()
-            } finally {
-                removeFile(bodyFile)
-            }
+
+        String credId = BuildUtils.appScanKeySecretCredentialsId(state.cfgDefaults)
+        String credentialType = BuildUtils.appScanCredentialsType(state.cfgDefaults)
+        String response
+        switch (credentialType) {
+            case 'usernamePassword':
+                if (!credId) {
+                    script.error "[${type}] asoc.token is not set in resources/${BuildUtils.defaultsResource()} of the library: with asoc.credentialsType usernamePassword it names the Jenkins Username with password credential that holds the Key ID and the key secret"
+                }
+                script.withCredentials([script.usernamePassword(credentialsId: credId, usernameVariable: 'APPSCAN_KEY_ID',
+                        passwordVariable: 'APPSCAN_KEY_SECRET'
+                    )]) {
+                    response = executeApiLogin(script.env.APPSCAN_KEY_ID as String, script.env.APPSCAN_KEY_SECRET as String)
+                }
+                break
+
+            case 'secretText':
+                String keyId = BuildUtils.appScanKeyId(state.cfgDefaults)
+
+                if (!keyId?.trim()) {
+                    script.error "[${type}] asoc.keyId is not set in resources/${BuildUtils.defaultsResource()} of the library: the DevSecOps team sets there the Key ID of the AppScan on Cloud API key of the functional user"
+                }
+
+                script.withCredentials([script.string(credentialsId: credId, variable: 'APPSCAN_KEY_SECRET')]) {
+                    response = executeApiLogin(keyId, script.env.APPSCAN_KEY_SECRET as String)
+                }
+                break
+
+            default:
+                script.error "[${type}] Unsupported credentials type '${credentialType}'. Supported values: usernamePassword, secretText."
         }
 
         this.token = (readApiJson(response)?.Token ?: '') as String
@@ -680,6 +710,30 @@ echo "[INFO] IRX size: \$(wc -c < "\$WORKSPACE/\$APPSCAN_SCAN_NAME.irx" | tr -d 
         }
         tokenIssuedAt = System.currentTimeMillis()
         script.echo "[${type}] Authenticated successfully."
+    }
+
+    private String buildScanName(String base) {
+        base = base.replace('${GIT_BRANCH}', ((script.env.GIT_BRANCH ?: '') as String).replaceFirst('^origin/', ''))
+        return BuildUtils.scanName(base)
+    }
+
+    private String executeApiLogin(String keyId, String keySecret) {
+        if (!keyId?.trim()) {
+            script.error 'AppScan Key ID is empty.'
+        }
+
+        if (!keySecret) {
+            script.error 'AppScan Key Secret is empty.'
+        }
+
+        String tmpDir = (script.env.WORKSPACE_TMP ?: "${script.env.WORKSPACE}@tmp") as String
+        String payloadFile = "${tmpDir}/asoc-api-key-login.json"
+        try {
+            script.writeFile(file: payloadFile, text: RestClient.toJson([KeyId: keyId, KeySecret: keySecret]))
+            return (callApi(curlCommand(['-H "Content-Type: application/json"', "-d \"@${payloadFile}\""], appscanApiUrl('Account/ApiKeyLogin')), true) as String).trim()
+        } finally {
+            removeFile(payloadFile)
+        }
     }
 
     private def callApi(String command, boolean returnStdout) {

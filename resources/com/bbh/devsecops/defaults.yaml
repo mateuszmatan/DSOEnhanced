@@ -31,6 +31,7 @@ defaults:
   asoc:                            # HCL AppScan on Cloud API key of the functional user, used by SAST and DAST of every service
     keyId: ""                       # Key ID of the API key; a service cannot change it and sets only its appId
     token: ""                       # Jenkins Secret text credential holding the key secret [default: a credential named like keyId]
+    credentialsType: secretText     # secretText: keyId above plus a Secret text credential; usernamePassword: one Username with password credential (token) holds the Key ID and the key secret
 
   sast:
     maxCritical:       0

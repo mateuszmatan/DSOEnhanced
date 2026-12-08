@@ -31,7 +31,8 @@ class BuildRunner implements Serializable {
             steps.echo "Maven is installed on this agent"
             steps.sh(mvnPath ? "${mvnPath}/bin/mvn -version" : "${defaultMaven()} -version")
         } else {
-            steps.echo "Maven is NOT installed on this agent"
+            steps.echo "Maven is NOT installed on this agent. The executables available in PATH:"
+            steps.sh "find / -type f -name mvn 2>/dev/null || true"
         }
         return installed
     }
@@ -50,9 +51,10 @@ class BuildRunner implements Serializable {
 
         steps.echo "Execute ${gradle ? 'Gradle' : 'Maven'} Command: ${cmd}"
         if (mvnPath) steps.echo "M2_HOME=${mvnPath}"
-        if (gradle) steps.sh(script: 'chmod +x gradlew', returnStdout: true)
 
         Closure body = {
+            if (gradle) steps.sh(script: 'chmod +x gradlew', returnStdout: true)
+
             List<String> env = mvnPath && !gradle ? ["M2_HOME=${mvnPath}".toString(), "PATH+MAVEN=${mvnPath}/bin".toString()] : []
             if (cfg.env instanceof Map && !cfg.env.isEmpty()) {
                 env.addAll(cfg.env.collect { k, v -> "${k}=${v}".toString() } as List<String>)

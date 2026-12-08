@@ -124,7 +124,7 @@ class ScenarioRunner {
             if (text.contains('/api/v4/Scans/Sast/')) return '{"LatestExecution":{"Status":"Ready"}}'
             if (text.contains('/api/v4/Scans/Sast')) {
                 Map payload = new groovy.json.JsonSlurper().parseText(j.files['sast_payload.json'] ?: '{}') as Map
-                String upload = j.calls.findAll { it.contains('/api/v4/FileUpload') }.collect { (it =~ /fileToUpload=@([^"]+)"/)[0][1] }.last()
+                String upload = j.calls.findAll { it.contains('/api/v4/FileUpload') }.collect { (it =~ /uploadedFile=@([^"]+)"/)[0][1] }.last()
                 sastQueued << "${upload} ${payload.ScanName} ${payload.AppId}".toString()
                 return '{"Id":"5f3c8a2e-1b4d-4c6e-9a7b-2d8e0f1a3b5c"}'
             }

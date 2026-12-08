@@ -1,4 +1,5 @@
 def call(Map config = [:]) {
+    devSecOpsApi.validateConfig('nexusiq', config)
     devSecOpsApi.configure('nexusiq', config)
 
     pipeline {

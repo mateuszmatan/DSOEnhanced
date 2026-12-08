@@ -1,4 +1,5 @@
 def call(Map config = [:]) {
+    devSecOpsApi.validateConfig('sast', config)
     devSecOpsApi.configure('sast', config)
 
     pipeline {

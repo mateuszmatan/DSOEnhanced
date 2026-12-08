@@ -22,9 +22,8 @@ class ConfigLoader implements Serializable {
         this.autoResolver     = new RepoStackAutoResolver(script)
     }
 
-    void load(String variant, Map jenkinsfile) {
+    void validate(String variant, Map jenkinsfile) {
         this.variant = variant
-        repository = [:]
         Map entryPoints = [full: 'devSecOpsPipeline', security: 'devSecOpsSecurityPipeline', extended: 'devSecOpsExtendedPipeline',
                            sast: 'devSecOpsSASTScanningPipeline', nexusiq: 'devSecOpsNexusIqGoldenFixPipeline']
         String security = variant == 'extended' ? ", securityPipeline: '<security job>'" : ''
@@ -39,7 +38,14 @@ class ConfigLoader implements Serializable {
         }
         def names = jenkinsfile.projectNames
         if (names) script.env.PROJECT_NAMES = (names instanceof List ? (names as List).join(',') : names) as String
-        if (jenkinsfile.securityPipeline) script.env.Security_Pipeline = jenkinsfile.securityPipeline as String
+    }
+
+    void load(String variant, Map jenkinsfile) {
+        validate(variant, jenkinsfile)
+        repository = [:]
+        if (jenkinsfile.securityPipeline) {
+            script.env.Security_Pipeline = jenkinsfile.securityPipeline as String
+        }
         repository.securityPipeline = variant == 'extended' ? (jenkinsfile.securityPipeline ?: '') as String : ''
     }
 

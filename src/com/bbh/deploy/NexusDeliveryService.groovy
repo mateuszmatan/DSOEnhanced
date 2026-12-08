@@ -152,11 +152,96 @@ class NexusDeliveryService implements Serializable {
 
     private String runBuildTag() {
         if (!state.buildTag) {
-            String stamp = new Date().format('yyyyMMdd-HHmmss', TimeZone.getTimeZone('UTC'))
-            state.buildTag = "${script.env.BUILD_NUMBER}-${stamp}".toString()
+            state.buildTag = resolveDeliveryVersion(buildTool())
         }
         return state.buildTag
     }
+
+    private String resolveDeliveryVersion(String buildTool) {
+        def configured = state.cfg.delivery instanceof Map ? state.cfg.delivery.useProjectVersion : null
+        boolean useProjectVersion = configured == null ? false : configured.toString().toBoolean()
+
+        String version
+        if (!useProjectVersion) {
+            String timestamp = new Date().format('yyyyMMdd-HHmmss', TimeZone.getTimeZone('UTC'))
+            String buildTag = script.env.BUILD_NUMBER?.toString()
+            version = "${buildTag}-${timestamp}"
+        } else if (buildTool == 'maven') {
+            version = resolveMavenProjectVersion()
+        } else if (buildTool == 'gradle') {
+            version = resolveGradleProjectVersion()
+        } else {
+            script.error("[NEXUS] Unsupported version source: ${buildTool}")
+        }
+
+        if (!version?.trim() || !(version ==~ /[A-Za-z0-9][A-Za-z0-9._+-]*/)) {
+            script.error "[NEXUS] Invalid artifact version: '${version}'"
+        }
+
+        script.echo "[NEXUS] Artifact version: ${version}"
+        return version.endsWith('-SNAPSHOT') ? version.substring(0, version.length() - '-SNAPSHOT'.length()) : version
+    }
+
+    private String resolveMavenProjectVersion() {
+        String pom = script.readFile(file: 'pom.xml')
+
+        String projectPom = pom
+                .replaceAll(/(?s)<!--.*?-->/, '')
+                .replaceFirst(/(?s)<parent\b[^>]*>.*?<\/parent>/, '')
+
+        String header = projectPom.split(
+                /(?s)<(?:dependencies|dependencyManagement|build|profiles|reporting|properties|repositories|pluginRepositories|distributionManagement|modules)\b/,
+                2
+        )[0]
+
+        def matcher = header =~ /<version>\s*([^<]+)\s*<\/version>/
+        if (!matcher.find()) {
+            script.error '[NEXUS] No explicit project version found in pom.xml'
+        }
+
+        String version = matcher.group(1).trim()
+        if (version.contains('${')) {
+            script.error "[NEXUS] Maven version requires property resolution: ${version}"
+        }
+
+        return version
+    }
+
+    private String resolveGradleProjectVersion() {
+        for (String file : ['build.gradle', 'build.gradle.kts']) {
+            if (!script.fileExists(file)) {
+                continue
+            }
+
+            String content = script.readFile(file: file)
+                    .replaceAll(/(?s)\/\*.*?\*\//, '')
+
+            def matcher = content =~
+                    /(?m)^\s*(?:project\.)?version\s*(?:=\s*|\s+)['"]([^'"]+)['"]\s*(?:;)?\s*(?:\/\/.*)?$/
+
+            if (matcher.find()) {
+                String version = matcher.group(1).trim()
+
+                if (version.contains('$')) {
+                    script.error "[NEXUS] Gradle version requires evaluation: ${version}"
+                }
+
+                return version
+            }
+        }
+
+        if (script.fileExists('gradle.properties')) {
+            String content = script.readFile(file: 'gradle.properties')
+            def matcher = content =~ /(?m)^\s*version\s*[=:]\s*([^\r\n]+)$/
+
+            if (matcher.find()) {
+                return matcher.group(1).trim()
+            }
+        }
+
+        script.error '[NEXUS] No literal project version found in Gradle build files or gradle.properties'
+    }
+
 
     private void writeBuildTag(String projectName, String buildTag) {
         script.writeFile(file: buildTagFile(), text: buildTag)

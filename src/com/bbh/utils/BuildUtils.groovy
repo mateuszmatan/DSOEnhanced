@@ -437,15 +437,26 @@ class BuildUtils implements Serializable {
 
     @NonCPS
     static boolean nexusDeliveryEnabled(Map cfg) {
-        def delivery = cfg.delivery
-        if (delivery instanceof Map && (delivery as Map).nexusDeliveryEnabled != null) {
-            return booleanValue((delivery as Map).nexusDeliveryEnabled, true)
+        return !nexusDeliveryDisabledBy(cfg)
+    }
+
+    @NonCPS
+    static String nexusDeliveryDisabledBy(Map cfg) {
+        Map delivery = (cfg?.delivery instanceof Map ? cfg.delivery : [:]) as Map
+        Map flags = ['delivery.enabled'                            : delivery.enabled,
+                     'delivery.nexusDeliveryEnabled'               : delivery.nexusDeliveryEnabled,
+                     'deploy.openshift.rd.nexusDeliveryEnabled'    : cfg?.deploy?.openshift?.rd?.nexusDeliveryEnabled,
+                     'deploy.vm.rd.nexusDeliveryEnabled'           : cfg?.deploy?.vm?.rd?.nexusDeliveryEnabled]
+        for (def entry : flags.entrySet()) {
+            if (entry.value != null && !booleanValue(entry.value, true)) return entry.key as String
         }
-        return booleanValue(cfg.deploy?.get(cfg.deployTarget ?: 'vm')?.rd?.nexusDeliveryEnabled, true)
+        return ''
     }
 
     @NonCPS
     static String nexusDeliverySetting(Map cfg) {
+        String disabledBy = nexusDeliveryDisabledBy(cfg)
+        if (disabledBy) return disabledBy
         def delivery = cfg.delivery
         if (delivery instanceof Map && (delivery as Map).nexusDeliveryEnabled != null) return 'delivery.nexusDeliveryEnabled'
         return "deploy.${cfg.deployTarget ?: 'vm'}.rd.nexusDeliveryEnabled".toString()
@@ -460,6 +471,12 @@ class BuildUtils implements Serializable {
     static String appScanKeySecretCredentialsId(Map defaults) {
         Map asoc = (defaults?.asoc instanceof Map ? defaults.asoc : [:]) as Map
         return ((asoc.token ?: asoc.credentialsId ?: appScanKeyId(defaults)) as String).trim()
+    }
+
+    @NonCPS
+    static String appScanCredentialsType(Map defaults) {
+        Map asoc = (defaults?.asoc instanceof Map ? defaults.asoc : [:]) as Map
+        return ((asoc.credentialsType ?: 'secretText') as String).trim()
     }
 
     @NonCPS

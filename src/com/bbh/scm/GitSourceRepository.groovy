@@ -276,7 +276,7 @@ git worktree prune 2>/dev/null || true
         String root = workspaceRoot()
         String base = "${script.env.WORKSPACE_TMP ?: root + '@tmp'}/version-catalogs"
         String dir  = "${base}/repository-${System.currentTimeMillis()}"
-        String targetBranch = branch ?: 'main'
+        String targetBranch = branch ?: 'master'
         if (!script.isUnix()) {
             script.powershell(label: 'GoldenFix: prepare external version catalog repository', script: """
 \$ErrorActionPreference = 'Stop'

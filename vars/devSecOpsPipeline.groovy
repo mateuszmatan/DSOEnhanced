@@ -1,4 +1,5 @@
 def call(Map config = [:]) {
+    devSecOpsApi.validateConfig('full', config)
     devSecOpsApi.configure('full', config)
 
     pipeline {
@@ -31,7 +32,10 @@ def call(Map config = [:]) {
             }
 
             stage('Build artifact') {
-                steps { script { devSecOpsSteps.buildArtifacts(devSecOpsApi) } }
+
+                steps {
+                    script { devSecOpsSteps.buildArtifacts(devSecOpsApi) }
+                }
             }
 
             stage('Static analysis') {
