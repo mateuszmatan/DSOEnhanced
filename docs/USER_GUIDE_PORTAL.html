@@ -419,6 +419,15 @@ pre code {
 <li><a href='#18-deployment-modes-and-configuration-guide' ><span style='color:#94a3b8;font-weight:600;'>18.</span> Deployment Modes and Configuration Guide</a></li>
 <li><a href='#mode-1-with-portal-main-branch' style='padding-left: 20px; font-size: 0.8rem;'>Mode 1: With Portal (`main` branch)</a></li>
 <li><a href='#mode-2-standalone-without-portal-dsoenhancedwithoutportal-or-a-jenkinsfile-without-a-pipeline-key' style='padding-left: 20px; font-size: 0.8rem;'>Mode 2: Standalone Without Portal (`DSOEnhancedWithoutPortal`, or a Jenkinsfile without a pipeline key)</a></li>
+<li><a href='#19-a-pipeline-of-your-own-design-devsecopsstepapi' ><span style='color:#94a3b8;font-weight:600;'>19.</span> A Pipeline of Your Own Design: devSecOpsStepApi</a></li>
+<li><a href='#the-pipeline-key-on-every-call' style='padding-left: 20px; font-size: 0.8rem;'>The Pipeline Key on Every Call:</a></li>
+<li><a href='#stopping-the-pipeline-failpipelineifstepfail' style='padding-left: 20px; font-size: 0.8rem;'>Stopping the Pipeline (`failPipelineIfStepFail`):</a></li>
+<li><a href='#the-steps' style='padding-left: 20px; font-size: 0.8rem;'>The Steps:</a></li>
+<li><a href='#rules' style='padding-left: 20px; font-size: 0.8rem;'>Rules:</a></li>
+<li><a href='#20-corrections-made-at-bbh-2026-12-08' ><span style='color:#94a3b8;font-weight:600;'>20.</span> Corrections Made at BBH (2026-12-08)</a></li>
+<li><a href='#what-changes-for-a-pipeline-with-a-key-without-any-action' style='padding-left: 20px; font-size: 0.8rem;'>What Changes for a Pipeline With a Key, Without Any Action:</a></li>
+<li><a href='#what-the-devsecops-team-checks-under-admin-library-defaults' style='padding-left: 20px; font-size: 0.8rem;'>What the DevSecOps Team Checks Under Admin, Library Defaults:</a></li>
+<li><a href='#settings-oneview-cannot-set-yet' style='padding-left: 20px; font-size: 0.8rem;'>Settings OneView Cannot Set Yet:</a></li>
       </ul>
     </aside>
 
@@ -462,6 +471,8 @@ Designed for non-technical users, Product Owners, business analysts, and enginee
 <li><a href="#16-auto-resolved-parameters-reference">16. Auto-Resolved Parameters Reference</a></li>
 <li><a href="#17-bitbucket-pull-request-decoration--shift-left-feedback">17. Bitbucket Pull Request Decoration &amp; Shift-Left Feedback</a></li>
 <li><a href="#18-deployment-modes-and-configuration-guide">18. Deployment Modes and Configuration Guide</a></li>
+<li><a href="#19-a-pipeline-of-your-own-design-devsecopsstepapi">19. A Pipeline of Your Own Design: devSecOpsStepApi</a></li>
+<li><a href="#20-corrections-made-at-bbh-2026-12-08">20. Corrections Made at BBH (2026-12-08)</a></li>
 </ul>
 <hr />
 <h2 id="1-overview-and-architecture">1. Overview and Architecture</h2>
@@ -476,6 +487,7 @@ Designed for non-technical users, Product Owners, business analysts, and enginee
   devSecOpsPipeline(pipelineKey: '5e0f0001-8c2b-4f6a-9d3e-1a7b2c4d0001')</code></li>
 <li><strong>Automated Configuration Retrieval:</strong> When a Jenkins build starts, the shared library fetches its configuration directly from OneView via REST API (<code>GET $ONEVIEW_URL/api/dso/config/&lt;key&gt;</code>), executes the required stages, and streams telemetry to InfluxDB.</li>
 <li><strong>Automated Report Upload:</strong> After its stages the run posts its pipeline report to OneView (<code>POST $ONEVIEW_URL/api/dso/reports</code>) with the key of its <code>Jenkinsfile</code>, once for each key of <code>pipelineKeys</code>, so the page of every pipeline of the run shows the report. The job needs no setting for it, and the agent that ran the pipeline must reach OneView. The console shows <code>[ONEVIEW] Uploading pipeline report to &lt;address&gt;/api/dso/reports for job &lt;job&gt; build &lt;number&gt; with pipeline key &lt;hint&gt;</code>; the hint is the first 8 and the last 4 characters of the key, and the whole key is never printed. An upload that fails is one <code>[ONEVIEW] Failed to upload pipeline report to OneView for pipeline key &lt;hint&gt;: &lt;reason&gt;</code> line, after at most 60 seconds, and never changes the result of the build. A <code>DSO_PIPELINE_KEY</code> or <code>PIPELINE_KEY</code> in the environment of a job wins over the keys of the <code>Jenkinsfile</code>: the report is then posted once, with that key, and a job that sets it to its own key is told in the console that it can be removed.</li>
+<li><strong>A Pipeline of Your Own Design:</strong> a team that needs stages of its own, another order, or only some of the stages builds its <code>pipeline {}</code> from the steps of the library with <code>devSecOpsStepApi</code>. Every call carries the pipeline key, which is checked in OneView before the step runs, and <code>failPipelineIfStepFail: true</code> stops the build after a step that did not end green. See <a href="#19-a-pipeline-of-your-own-design-devsecopsstepapi">chapter 19</a>.</li>
 <li><strong>Enterprise-Grade UI:</strong> Designed specifically for BBH investment banking requirements, providing clear visual hierarchy, accessible validation, and immediate feedback.</li>
 </ul>
 <h3 id="quick-reference-index">Quick Reference Index</h3>
@@ -872,6 +884,7 @@ Designed for non-technical users, Product Owners, business analysts, and enginee
 <li>The <strong>main SAST section</strong> holds only the AppScan application ID (<code>appId</code>) of the service.</li>
 <li><code>sast.scanName</code> is available in <strong>Advanced Settings</strong> for custom scan naming.</li>
 <li>The API key of the functional user (<code>asoc.keyId</code>, <code>asoc.token</code>) is a setting of the library defaults, shared by every service; the portal never asks for it.</li>
+<li>The scan client that prepares a scan is downloaded from <strong>Scan client download for Linux</strong> and <strong>for Windows</strong> of the Library defaults (Admin, Library defaults, block <em>HCL AppScan</em>), and the password of the proxy account is fetched from the host in <strong>OIS host</strong> of the same block. Since 2026-12-08 OneView proposes SAClientUtil 8.0.1744 and <code>qcoisapi.bbh.com</code>, the values BBH runs with; <a href="#20-corrections-made-at-bbh-2026-12-08">chapter 20</a> says what an installation that saved other values has to change.</li>
 </ul>
 <hr />
 <h2 id="8-dynamic-application-security-testing-dast-hcl-appscan">8. Dynamic Application Security Testing (DAST) – HCL AppScan</h2>
@@ -921,7 +934,7 @@ Provide <strong>either</strong> direct badge token OR Jenkins credentials ID. Do
 <li>When dependency versions and catalogs are managed in a separate, dedicated Git/Bitbucket repository:</li>
 <li><strong>Catalog Repository URL (<code>goldenFix.versionCatalogRepo.url</code>):</strong> The clone address of the repository containing the version catalog.</li>
 <li><strong>Credentials ID (<code>goldenFix.versionCatalogRepo.credentialsId</code>):</strong> Jenkins credentials for the catalog repository (falls back to SCM credentials if empty).</li>
-<li><strong>Branch (<code>goldenFix.versionCatalogRepo.branch</code>):</strong> Target branch to update (falls back to default branch).</li>
+<li><strong>Branch (<code>goldenFix.versionCatalogRepo.branch</code>):</strong> Target branch to update. Left empty, the library reads the catalog repository from <code>master</code> (before 2026-12-08 from <code>main</code>), so enter the branch when the catalogs live on another one.</li>
 <li><strong>Path (<code>goldenFix.versionCatalogRepo.path</code>):</strong> Relative file or directory path within the external repository (e.g., <code>catalogs/libs.versions.toml</code>).</li>
 <li>GoldenFix checks out the external catalog repository, performs version upgrades, validates the build, and submits the remediation Pull Request directly to the catalog repository.</li>
 </ul>
@@ -942,7 +955,7 @@ Provide <strong>either</strong> direct badge token OR Jenkins credentials ID. Do
 <h3 id="disable-nexus-delivery-checkbox">"Disable Nexus Delivery" Checkbox:</h3>
 <ul>
 <li>Allows skipping artifact publishing to Nexus, on VM and OpenShift targets alike: the portal renders <code>delivery.nexusDeliveryEnabled: false</code>.</li>
-<li>The library reads <code>delivery.nexusDeliveryEnabled</code> before the older <code>deploy.vm.rd.nexusDeliveryEnabled</code> and <code>deploy.openshift.rd.nexusDeliveryEnabled</code>, so configs written before keep working, and <em>Import config</em> reads either key.</li>
+<li>The library also reads the older <code>deploy.vm.rd.nexusDeliveryEnabled</code> and <code>deploy.openshift.rd.nexusDeliveryEnabled</code>, so configs written before keep working, and <em>Import config</em> reads either key. Since 2026-12-08 the delivery of a service is off when any of the three is <code>false</code>; before, <code>delivery.nexusDeliveryEnabled: true</code> won over the two older keys. Nothing changes for a service saved in OneView, which writes <code>delivery.nexusDeliveryEnabled</code> only.</li>
 <li>When checked, the delivery fields are hidden and their validation is bypassed, and the Extended pipeline downloads nothing. The NuGet packages of a .NET service stay shown, because the Full pipeline still pushes the package in stage 12.</li>
 </ul>
 <h3 id="nexus-delivery-of-a-service-on-virtual-machines-maven-gradle-npm-and-pip">Nexus Delivery of a Service on Virtual Machines (Maven, Gradle, npm and pip):</h3>
@@ -1155,7 +1168,7 @@ Provide <strong>either</strong> direct badge token OR Jenkins credentials ID. Do
 </tr>
 <tr>
 <td><strong>External Catalog Branch</strong></td>
-<td>Branch of external catalog repo</td>
+<td>Branch of external catalog repo; left empty: <code>master</code></td>
 <td><code>main</code></td>
 <td>Bitbucket</td>
 <td style="text-align: center;"><span class="badge badge-optional">OPTIONAL</span></td>
@@ -1504,6 +1517,229 @@ Provide <strong>either</strong> direct badge token OR Jenkins credentials ID. Do
 <li><strong>Static Scan Deduplication (SAST, SonarQube, Nexus IQ):</strong> When multiple services sharing the same Git/Bitbucket repository (e.g. multi-module monorepos or shared sources) configure the same scan identifier (<code>appId</code> for AppScan SAST, <code>projectKey</code> for SonarQube, or <code>application</code> for Nexus IQ), the respective scan or policy evaluation is executed only once. Secondary services automatically reuse the existing scan IDs, findings, HTML/PDF reports, quality gate verdicts, and vulnerability counts.</li>
 <li><strong>Multi-Repository Products &amp; ID Isolation:</strong> Products can configure services across independent Bitbucket repositories (including separate Bitbucket projects and repository URLs). When services point to different Bitbucket repository URLs, they are strictly required to use distinct AppScan application IDs, SonarQube project keys, and Nexus IQ applications. Attempting to share scan identifiers across different repositories is prevented both in Portal validation and at pipeline initialization.</li>
 </ul>
+<hr />
+<h2 id="19-a-pipeline-of-your-own-design-devsecopsstepapi">19. A Pipeline of Your Own Design: devSecOpsStepApi</h2>
+<p>The five pipelines of the library run their stages in a fixed order. A team that needs stages of its own between them, another order, or only some of the stages writes its own <code>pipeline {}</code> and calls the steps of the library through <code>devSecOpsStepApi</code>. It belongs to the version with the portal (<code>main</code> branch): every call carries the pipeline key, and OneView is asked before every step.</p>
+<pre><code class="language-groovy">@Library('DevSecOpsJenkinsLibrary') _
+
+def KEY = '&lt;key from OneView&gt;'
+def run = devSecOpsStepApi.configure(pipelineKey: KEY)
+
+pipeline {
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '5', artifactNumToKeepStr: '5'))
+        timestamps()
+    }
+
+    parameters {
+        choice(name: 'AGENT_NAME', choices: run.agentNames, description: 'Jenkins agent label')
+    }
+
+    agent { label params.AGENT_NAME }
+
+    stages {
+        stage('Sources') {
+            steps { script { devSecOpsStepApi.monitorSources(pipelineKey: KEY) } }
+        }
+
+        stage('Build') {
+            steps { script { devSecOpsStepApi.buildArtifacts(pipelineKey: KEY) } }
+        }
+
+        stage('Licence headers') {
+            steps { sh './tools/check-licence-headers.sh' }
+        }
+
+        stage('Static analysis') {
+            steps { script { devSecOpsStepApi.staticAnalysis(pipelineKey: KEY, failPipelineIfStepFail: true) } }
+        }
+
+        stage('Snapshot to Nexus') {
+            steps { script { devSecOpsStepApi.nexusSnapshotDelivery(pipelineKey: KEY) } }
+        }
+
+        stage('Deploy to the lower test region') {
+            steps { script { devSecOpsStepApi.lowerRegionDeployment(pipelineKey: KEY) } }
+        }
+
+        stage('Tests and DAST') {
+            steps { script { devSecOpsStepApi.dynamicAnalysis(pipelineKey: KEY) } }
+        }
+
+        stage('Release') {
+            steps { script { devSecOpsStepApi.nexusReleaseDelivery(pipelineKey: KEY) } }
+        }
+    }
+
+    post {
+        always { script { devSecOpsStepApi.finish(pipelineKey: KEY) } }
+    }
+}
+</code></pre>
+<p>The stage <em>Licence headers</em> is a stage of the team; every other stage calls one step of the library. The file is <code>examples/CustomPipeline/Jenkinsfile</code> of the library.</p>
+<h3 id="the-pipeline-key-on-every-call">The Pipeline Key on Every Call:</h3>
+<ul>
+<li><code>configure(pipelineKey: ...)</code>, or <code>pipelineKeys: [...]</code> for several services, reads the configuration from OneView and takes the pipeline type from the key (Full, Security, Extended, SAST scanning or Nexus IQ GoldenFix). Call it once, before <code>pipeline {}</code>. It returns the type, the services, the agents and the security pipeline of the key, so the Jenkinsfile needs no second place for them.</li>
+<li>Every later call names the same key or keys. Before the step runs, the library compares them with those of <code>configure()</code> and reads them in OneView again; the console shows <code>[ONEVIEW] &lt;step&gt;: checking pipeline key &lt;hint&gt; in OneView before the step</code>.</li>
+<li>A call without a key, with another key, with only some of the keys of the run, with a key that was revoked in OneView meanwhile, or while OneView cannot be reached stops the build before the step does anything.</li>
+<li><code>finish()</code> in <code>post { always }</code> writes the report, the metrics and the cleanup also when its key is refused, and fails the build afterwards with that reason.</li>
+</ul>
+<h3 id="stopping-the-pipeline-failpipelineifstepfail">Stopping the Pipeline (<code>failPipelineIfStepFail</code>):</h3>
+<ul>
+<li>Without the parameter a step behaves as in the pipelines of the library: a stage that fails or warns is shown in the report and counted by the release gate, and the build goes on to the next step.</li>
+<li>With <code>failPipelineIfStepFail: true</code> the build stops after the step when one of its stages ended <code>FAIL</code>, <code>BLOCKED</code> or <code>WARN</code>. The console says <code>[API] &lt;step&gt;: '&lt;stage&gt;' is &lt;result&gt; - the pipeline stops because failPipelineIfStepFail is true</code>, and the report shows the note of the stop with the stage.</li>
+<li><code>failPipelineIfStepFail: false</code> equals the default and gets an <code>[INFO]</code> line that the parameter can be removed; a value that is neither <code>true</code> nor <code>false</code> gets a <code>[WARN]</code> line and the default.</li>
+</ul>
+<h3 id="the-steps">The Steps:</h3>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th>Call</th>
+<th>What it runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>monitorSources</code></td>
+<td>Monitor source changes (download sources)</td>
+</tr>
+<tr>
+<td><code>nodeBuild</code></td>
+<td>The Node.js build of the services that have one</td>
+</tr>
+<tr>
+<td><code>buildArtifacts</code></td>
+<td>Build artifact, with the Node.js build when a service has one</td>
+</tr>
+<tr>
+<td><code>unitTests</code>, <code>dependenciesScan</code>, <code>sast</code>, <code>sonarQube</code></td>
+<td>Unit tests, Nexus IQ with GoldenFix, SAST and SonarQube, one by one</td>
+</tr>
+<tr>
+<td><code>staticAnalysis</code></td>
+<td>The same four as in the pipelines of the library, at the same time by default</td>
+</tr>
+<tr>
+<td><code>decorateStaticPullRequests</code></td>
+<td>The static security pull request, after the four were called one by one; it does nothing when the pull request is published already</td>
+</tr>
+<tr>
+<td><code>nexusSnapshotDelivery</code></td>
+<td>Nexus delivery (Static analysis passed)</td>
+</tr>
+<tr>
+<td><code>pullNexusSnapshot</code></td>
+<td>Download artifacts from Nexus Repo</td>
+</tr>
+<tr>
+<td><code>lowerRegionDeployment</code></td>
+<td>Lower test region deployment; a virtual machine with UrbanCode Deploy (<code>vmMode: 'dod'</code>, the default) or over SSH (<code>vmMode: 'ssh'</code>)</td>
+</tr>
+<tr>
+<td><code>smokeTests</code>, <code>regressionTests</code>, <code>performanceTests</code>, <code>dast</code></td>
+<td>The tests and DAST, one by one</td>
+</tr>
+<tr>
+<td><code>dynamicAnalysis</code></td>
+<td>The same four, at the same time by default</td>
+</tr>
+<tr>
+<td><code>nexusReleaseDelivery</code></td>
+<td>The release of the safe artifact; it asks the release gate itself and releases nothing while the gate is closed</td>
+</tr>
+<tr>
+<td><code>higherEnvironmentDeployment</code></td>
+<td>Higher test environment deployment; it asks the release gate itself</td>
+</tr>
+<tr>
+<td><code>releaseAllowed</code></td>
+<td>The verdict of the release gate, <code>true</code> or <code>false</code></td>
+</tr>
+<tr>
+<td><code>runExtendedPipeline</code></td>
+<td>Starts the extended pipeline of a security pipeline when the build parameter <code>RUN_EXTENDED_PIPELINE</code> is ticked</td>
+</tr>
+<tr>
+<td><code>finish</code></td>
+<td>The report, <code>release-gate.json</code>, the metrics, the report upload to OneView and the cleanup</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every step returns its name, the worst result of its stages and the result of each stage, for example <code>[step: 'staticAnalysis', result: 'WARN', stages: [...]]</code>, so the pipeline can decide itself what to do next.</p>
+<h3 id="rules">Rules:</h3>
+<ul>
+<li>The Jenkinsfile calls <code>devSecOpsStepApi</code> only, never <code>devSecOpsApi</code> or <code>devSecOpsSteps</code> next to it.</li>
+<li>All steps run on one agent and in one workspace, and the team calls no two steps from a <code>parallel</code> block of its own; the library runs its stages at the same time inside <code>staticAnalysis()</code> and <code>dynamicAnalysis()</code>.</li>
+<li>The order of the steps and their completeness are the team's. The release gate judges the stages that ran, so it does not stop a pipeline for a scan the pipeline never called.</li>
+<li>The parameters of the job are the team's as well: <code>AGENT_NAME</code> as in the example, <code>RUN_EXTENDED_PIPELINE</code> for <code>runExtendedPipeline()</code>, and a parameter of its own around <code>higherEnvironmentDeployment()</code> when the QC deployment is to be chosen per build, as <code>DEPLOY_HIGHER_ENV</code> is in the pipelines of the library; the step itself asks the release gate only.</li>
+<li>Chapter 21 of the library documentation (<code>documentation.html</code>) describes every call, its parameters and its messages.</li>
+</ul>
+<hr />
+<h2 id="20-corrections-made-at-bbh-2026-12-08">20. Corrections Made at BBH (2026-12-08)</h2>
+<p>The corrections that BBH made while its projects ran the pipelines of the library without the portal are part of both versions of the library since 2026-12-08.</p>
+<h3 id="what-changes-for-a-pipeline-with-a-key-without-any-action">What Changes for a Pipeline With a Key, Without Any Action:</h3>
+<ul>
+<li><strong>Build artifact</strong> is shown as passed, no longer as not required, when no service of the run has a Node.js build.</li>
+<li>A service with a Node.js build (<em>Build the frontend with Node.js first</em>) runs its Gradle or Maven build and its unit tests with the same Node.js, checked first with <code>node -v</code> and <code>npm -v</code>. The agent needs Node.js for them, and each is limited to the <strong>Node.js timeout</strong> (30 minutes unless set).</li>
+<li>The external version catalog repository of GoldenFix is read from <code>master</code> when its <strong>Branch</strong> is empty; before, from <code>main</code>.</li>
+<li>The SAST stage shows the output of the AppScan <code>prepare</code> step in the console and sends the scan archive in the way the AppScan REST API expects now. The archive of the Linux scan client is downloaded with <code>curl -k</code>.</li>
+<li>The SonarQube stage says how long it waits for the quality gate, and tells a wait that ran out (<code>TIMEOUT</code>) from an answer it could not read (<code>ERROR</code>).</li>
+<li>An OpenShift service applies its BuildConfig on every build.</li>
+</ul>
+<h3 id="what-the-devsecops-team-checks-under-admin-library-defaults">What the DevSecOps Team Checks Under Admin, Library Defaults:</h3>
+<ul>
+<li><strong>OIS host</strong> is <code>qcoisapi.bbh.com</code>. BBH changed the host and the API key of the call that fetches the proxy password together, and the library carries the new key. OneView proposes the new host for a new installation; an installation that saved its Library defaults before keeps <code>oisapi.bbh.com</code> until the field is changed.</li>
+<li><strong>Scan client download for Linux</strong> and <strong>for Windows</strong> name SAClientUtil 8.0.1744, the version BBH runs. An installation that saved its Library defaults before still names 8.0.1646.</li>
+</ul>
+<h3 id="settings-oneview-cannot-set-yet">Settings OneView Cannot Set Yet:</h3>
+<p>BBH also added settings of a service that the library reads from <code>devsecops_config.yaml</code>, in a run without a key, and for which OneView has no field yet (item 2.14 of <code>TODO.md</code>):</p>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>What it does</th>
+<th>With a key today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests.unitTests.failPipelineOnTestFailure</code></td>
+<td><code>true</code> stops the pipeline when the unit test command of a Gradle, Android or Maven service fails</td>
+<td>The stage turns orange and the pipeline goes on; a pipeline built with <code>devSecOpsStepApi</code> stops with <code>failPipelineIfStepFail: true</code></td>
+</tr>
+<tr>
+<td><code>delivery.useProjectVersion</code></td>
+<td><code>true</code> names the snapshot after the project version of <code>pom.xml</code> or of the Gradle build files</td>
+<td>The snapshot is named <code>&lt;BUILD_NUMBER&gt;-&lt;time&gt;</code></td>
+</tr>
+<tr>
+<td><code>asoc.pollTimeoutMin</code>, <code>asoc.pollIntervalSec</code></td>
+<td>The wait for the SAST scan of one service</td>
+<td>The wait of the Library defaults (50 minutes, every 30 seconds)</td>
+</tr>
+<tr>
+<td><code>tools.sonar.qualityGate</code> of a service</td>
+<td>Whether and how long the service waits for its quality gate</td>
+<td>The values of the Library defaults (it waits, 5 minutes)</td>
+</tr>
+<tr>
+<td><code>saClientUtil.Linux</code>, <code>saClientUtil.Windows</code></td>
+<td>Another scan client archive for one run</td>
+<td>The scan client of the Library defaults</td>
+</tr>
+<tr>
+<td><code>${GIT_BRANCH}</code> in <code>sast.scanName</code></td>
+<td>The branch of the build in the name of the SAST scan</td>
+<td>The scan name accepts letters, digits, <code>.</code>, <code>_</code> and <code>-</code> only</td>
+</tr>
+<tr>
+<td><code>delivery.enabled</code></td>
+<td><code>false</code> switches the Nexus delivery off, the name BBH uses</td>
+<td><em>Disable Nexus Delivery</em>, which writes <code>delivery.nexusDeliveryEnabled: false</code></td>
+</tr>
+</tbody>
+</table></div>
         </div>
 
         <footer class="doc-footer">

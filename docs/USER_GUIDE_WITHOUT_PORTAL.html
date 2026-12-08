@@ -373,6 +373,7 @@ pre code {
 <li><a href='#quick-reference-index' style='padding-left: 20px; font-size: 0.8rem;'>Quick Reference Index</a></li>
 <li><a href='#2-the-jenkinsfile-defining-your-pipeline' ><span style='color:#94a3b8;font-weight:600;'>2.</span> The Jenkinsfile: Defining Your Pipeline</a></li>
 <li><a href='#available-pipeline-entry-points' style='padding-left: 20px; font-size: 0.8rem;'>Available Pipeline Entry Points:</a></li>
+<li><a href='#a-pipeline-of-your-own-design' style='padding-left: 20px; font-size: 0.8rem;'>A Pipeline of Your Own Design:</a></li>
 <li><a href='#3-the-devsecops_configyaml-configuration-file' ><span style='color:#94a3b8;font-weight:600;'>3.</span> The devsecops_config.yaml Configuration File</a></li>
 <li><a href='#file-evaluation-order' style='padding-left: 20px; font-size: 0.8rem;'>File Evaluation Order:</a></li>
 <li><a href='#how-a-value-is-chosen' style='padding-left: 20px; font-size: 0.8rem;'>How a value is chosen:</a></li>
@@ -402,6 +403,10 @@ pre code {
 <li><a href='#16-bitbucket-pull-request-decoration--shift-left-feedback' ><span style='color:#94a3b8;font-weight:600;'>16.</span> Bitbucket Pull Request Decoration &amp; Shift-Left Feedback</a></li>
 <li><a href='#pull-request-of-the-analysed-branch-limits-and-repeated-runs' style='padding-left: 20px; font-size: 0.8rem;'>Pull Request of the Analysed Branch, Limits and Repeated Runs:</a></li>
 <li><a href='#17-sast-rest-api-and-the-appscan-api-key' ><span style='color:#94a3b8;font-weight:600;'>17.</span> SAST REST API and the AppScan API key</a></li>
+<li><a href='#18-corrections-made-at-bbh-2026-12-08' ><span style='color:#94a3b8;font-weight:600;'>18.</span> Corrections Made at BBH (2026-12-08)</a></li>
+<li><a href='#new-optional-keys-of-a-service' style='padding-left: 20px; font-size: 0.8rem;'>New Optional Keys of a Service:</a></li>
+<li><a href='#what-changes-without-a-new-key' style='padding-left: 20px; font-size: 0.8rem;'>What Changes Without a New Key:</a></li>
+<li><a href='#what-was-not-taken-over-from-the-copy-of-bbh' style='padding-left: 20px; font-size: 0.8rem;'>What Was Not Taken Over From the Copy of BBH:</a></li>
       </ul>
     </aside>
 
@@ -446,16 +451,19 @@ Designed for non-technical users, Product Owners, business analysts, and enginee
 <li><a href="#15-auto-resolved-parameters-reference">15. Auto-Resolved Parameters Reference</a></li>
 <li><a href="#16-bitbucket-pull-request-decoration--shift-left-feedback">16. Bitbucket Pull Request Decoration &amp; Shift-Left Feedback</a></li>
 <li><a href="#17-sast-rest-api-and-the-appscan-api-key">17. SAST REST API and the AppScan API key</a></li>
+<li><a href="#18-corrections-made-at-bbh-2026-12-08">18. Corrections Made at BBH (2026-12-08)</a></li>
 </ul>
 <hr />
 <h2 id="1-overview-and-standalone-model">1. Overview and Standalone Model</h2>
-<p>In the <code>DSOEnhancedWithoutPortal</code> branch, the library operates independently of ITSS COE OneView, the portal of the ITSS Center of Excellence with its areas DevSecOps, QM Metric Tool and Agile Assessment &amp; Adoption (formerly the DevSecOps Management Portal):
-- <strong>No Portal Dependency:</strong> The pipeline never polls OneView or any other external portal API for configuration and sends it no report, and Jenkins needs no <code>ONEVIEW_URL</code> (formerly <code>DSO_PORTAL_URL</code>); the variable belongs to the version with the portal, see <code>docs/USER_GUIDE_PORTAL.md</code>.
-- <strong>Configuration as Code:</strong> All pipeline parameters are stored in <code>devsecops_config.yaml</code> (or backward-compatible <code>config.yaml</code>) at the root of your application Git repository.
-- <strong>Smart Auto-Detection &amp; Validation (<code>[WARN]</code> Fallback):</strong> When <code>buildTool</code>, <code>deployTarget</code>, or tool-specific sub-parameters (<code>build.dotnet.mode</code>, <code>tests.unitTests.dotnet.runner</code>, <code>coverageTool</code>) are omitted, <code>RepoStackAutoResolver</code> automatically detects them from repository files (strictly scoped to each service's <code>sourceDir</code> in multi-repository and multi-module setups). If an invalid or unrecognized value is provided, the pipeline logs a <code>[WARN]</code> message and falls back to the auto-detected setting.
-- <strong>Auto-resolved settings are visible:</strong> every value the pipeline fills in or corrects is printed in the build log as <code>[INIT] Auto-resolved for &lt;service&gt;: &lt;setting&gt; = &lt;value&gt; (&lt;why&gt;)</code> and listed in the <em>Auto-resolved settings</em> card of the pipeline report, so you can copy it into <code>devsecops_config.yaml</code> to pin it.
-- <strong>MVC &amp; Hexagonal Architecture:</strong> The library is structured around a clean Domain Core (<code>com.bbh.core</code>), Inbound/Outbound Ports (<code>com.bbh.remediation.port</code>), Hexagonal Adapters (<code>SharedCatalogRepositoryService</code>, <code>JdkToolchainSetup</code>, <code>RemoteTestJobRunner</code>, <code>LiquibaseBuildRunner</code>, <code>DotnetProjectResolver</code>, <code>AppScanEnvironmentAdapter</code>, <code>SonarScannerCommandBuilder</code>), and MVC Model-View-Controller separation (<code>ReportViewModel</code>, <code>HtmlReportCardsView</code>, <code>HtmlReportService</code>; <code>GoldenFixPullRequestView</code>, <code>SecurityFindingsParser</code>, <code>SecurityPullRequestView</code>, <code>SecurityPullRequestService</code>).
-- <strong>Embedded Library Defaults:</strong> Global enterprise standards (coverage thresholds, timeouts, InfluxDB telemetry endpoints) are bundled inside the library (<code>defaults.yaml</code>), meaning you only specify settings unique to your application.</p>
+<p>In the <code>DSOEnhancedWithoutPortal</code> branch, the library operates independently of ITSS COE OneView, the portal of the ITSS Center of Excellence with its areas DevSecOps, QM Metric Tool and Agile Assessment &amp; Adoption (formerly the DevSecOps Management Portal):</p>
+<ul>
+<li><strong>No Portal Dependency:</strong> The pipeline never polls OneView or any other external portal API for configuration and sends it no report, and Jenkins needs no <code>ONEVIEW_URL</code> (formerly <code>DSO_PORTAL_URL</code>); the variable belongs to the version with the portal, see <code>docs/USER_GUIDE_PORTAL.md</code>.</li>
+<li><strong>Configuration as Code:</strong> All pipeline parameters are stored in <code>devsecops_config.yaml</code> (or backward-compatible <code>config.yaml</code>) at the root of your application Git repository.</li>
+<li><strong>Smart Auto-Detection &amp; Validation (<code>[WARN]</code> Fallback):</strong> When <code>buildTool</code>, <code>deployTarget</code>, or tool-specific sub-parameters (<code>build.dotnet.mode</code>, <code>tests.unitTests.dotnet.runner</code>, <code>coverageTool</code>) are omitted, <code>RepoStackAutoResolver</code> automatically detects them from repository files (strictly scoped to each service's <code>sourceDir</code> in multi-repository and multi-module setups). If an invalid or unrecognized value is provided, the pipeline logs a <code>[WARN]</code> message and falls back to the auto-detected setting.</li>
+<li><strong>Auto-resolved settings are visible:</strong> every value the pipeline fills in or corrects is printed in the build log as <code>[INIT] Auto-resolved for &lt;service&gt;: &lt;setting&gt; = &lt;value&gt; (&lt;why&gt;)</code> and listed in the <em>Auto-resolved settings</em> card of the pipeline report, so you can copy it into <code>devsecops_config.yaml</code> to pin it.</li>
+<li><strong>MVC &amp; Hexagonal Architecture:</strong> The library is structured around a clean Domain Core (<code>com.bbh.core</code>), Inbound/Outbound Ports (<code>com.bbh.remediation.port</code>), Hexagonal Adapters (<code>SharedCatalogRepositoryService</code>, <code>JdkToolchainSetup</code>, <code>RemoteTestJobRunner</code>, <code>LiquibaseBuildRunner</code>, <code>DotnetProjectResolver</code>, <code>AppScanEnvironmentAdapter</code>, <code>SonarScannerCommandBuilder</code>), and MVC Model-View-Controller separation (<code>ReportViewModel</code>, <code>HtmlReportCardsView</code>, <code>HtmlReportService</code>; <code>GoldenFixPullRequestView</code>, <code>SecurityFindingsParser</code>, <code>SecurityPullRequestView</code>, <code>SecurityPullRequestService</code>).</li>
+<li><strong>Embedded Library Defaults:</strong> Global enterprise standards (coverage thresholds, timeouts, InfluxDB telemetry endpoints) are bundled inside the library (<code>defaults.yaml</code>), meaning you only specify settings unique to your application.</li>
+</ul>
 <h3 id="quick-reference-index">Quick Reference Index</h3>
 <h4 id="a-supported-technologies-languages-build-tools-catalogs">A. Supported Technologies, Languages, Build Tools &amp; Catalogs</h4>
 <div class="table-wrapper"><table>
@@ -670,6 +678,11 @@ devSecOpsPipeline(
 <li><code>devSecOpsSASTScanningPipeline</code>: Dedicated HCL AppScan SAST pipeline.</li>
 <li><code>devSecOpsNexusIqGoldenFixPipeline</code>: Dedicated automated dependency scan and GoldenFix remediation pipeline.</li>
 </ul>
+<h3 id="a-pipeline-of-your-own-design">A Pipeline of Your Own Design:</h3>
+<ul>
+<li>When none of the five fits, a custom <code>Jenkinsfile</code> calls <code>devSecOpsApi</code> and <code>devSecOpsSteps</code> stage by stage; chapter 21 of the library documentation (<code>documentation.html</code>) describes them.</li>
+<li><code>devSecOpsStepApi</code>, whose calls carry a pipeline key that is checked in OneView before every step and take <code>failPipelineIfStepFail</code>, belongs to the version with the portal; see chapter 19 of <code>docs/USER_GUIDE_PORTAL.md</code>. This branch reads no pipeline key and has no <code>devSecOpsStepApi</code>.</li>
+</ul>
 <hr />
 <h2 id="3-the-devsecops_configyaml-configuration-file">3. The devsecops_config.yaml Configuration File</h2>
 <p>The <code>devsecops_config.yaml</code> file resides in the root directory of your repository.</p>
@@ -711,7 +724,7 @@ devSecOpsPipeline(
 <li><strong>Node.js / TypeScript / Angular / React / Vue:</strong></li>
 <li>Build via npm (<code>buildTool: 'npm'</code>).</li>
 <li>Standard command: <code>npm ci &amp;&amp; npm run build --prod</code>.</li>
-<li>Can also run as <strong>Stage 0</strong> (<code>build.node.enabled: true</code>) before Maven, Gradle, or .NET backend builds.</li>
+<li>Can also run as <strong>Stage 0</strong> (<code>build.node.enabled: true</code>) before Maven, Gradle, or .NET backend builds. The Gradle or Maven build and the unit test command of such a service then run with the same Node.js (<code>NODE_HOME</code>, <code>PATH</code>, <code>build.node.env</code> and the npm registry), checked first with <code>node -v</code> and <code>npm -v</code>, each within <code>build.node.timeoutMin</code> (30 minutes unless set).</li>
 <li><strong>Python:</strong></li>
 <li>Build via pip (<code>buildTool: 'pip'</code>), auto-detected from <code>requirements.txt</code>, <code>pyproject.toml</code>, <code>setup.py</code>, or <code>Pipfile</code>.</li>
 <li><strong>SQL / PL-SQL (Liquibase):</strong></li>
@@ -758,6 +771,9 @@ devSecOpsPipeline(
 <li>Calculates an aggregated average line for the entire project (<code>All services</code>).</li>
 <li><strong>Release Quality Gate:</strong></li>
 <li><code>coverage.minLine</code> (enterprise default <code>60</code> in bundled <code>defaults.yaml</code>) enforces code coverage. If the project average is below the minimum, the release gate blocks promotion.</li>
+<li><strong>Stopping on Failed Unit Tests:</strong></li>
+<li>By default a failing unit test command turns the stage orange and the pipeline goes on, so Nexus IQ, SAST and SonarQube still report.</li>
+<li><code>tests.unitTests.failPipelineOnTestFailure: true</code> of a Gradle, Android or Maven service stops the pipeline instead: the stage records <code>Unit tests failed (&lt;reason&gt;), pipeline was stopped</code> and the later stages do not run.</li>
 </ul>
 <hr />
 <h2 id="7-static-application-security-testing-sast-hcl-appscan">7. Static Application Security Testing (SAST) – HCL AppScan</h2>
@@ -773,7 +789,11 @@ devSecOpsPipeline(
     asoc:
       appId: '10982'</code></li>
 <li><strong>Custom Scan Name:</strong></li>
-<li>Optional <code>sast.scanName</code> defines custom scan naming in ASOC.</li>
+<li>Optional <code>sast.scanName</code> defines custom scan naming in ASOC. <code>${GIT_BRANCH}</code> in it becomes the branch of the build, without a leading <code>origin/</code>, so the scans of two branches keep apart: <code>sast.scanName: 'PAYHUB-API-${GIT_BRANCH}'</code>.</li>
+<li><strong>Waiting for the Scan:</strong></li>
+<li>The stage waits 50 minutes for a scan and asks every 30 seconds (<code>sast.pollTimeoutMin</code>, <code>sast.pollIntervalSec</code> of the library defaults). A service whose scan takes longer sets <code>asoc.pollTimeoutMin</code> and <code>asoc.pollIntervalSec</code>.</li>
+<li><strong>Scan Client:</strong></li>
+<li>The IRX archive is prepared with SAClientUtil 8.0.1744, downloaded from the BBH Nexus. <code>saClientUtil.Linux</code> and <code>saClientUtil.Windows</code> in the first service of the run name another archive.</li>
 </ul>
 <hr />
 <h2 id="8-dynamic-application-security-testing-dast-hcl-appscan">8. Dynamic Application Security Testing (DAST) – HCL AppScan</h2>
@@ -805,6 +825,7 @@ devSecOpsPipeline(
 <li><strong>Gradle, Android and Maven with analysis commands of their own</strong> (<code>tools.sonar.gradle.tasks</code>, for Android as well, or <code>tools.sonar.maven.goals</code>) run them with the plugin of the build.</li>
 <li><strong>Every other Gradle, Android and Maven service, and every npm, pip and iOS service</strong> is analysed with the <code>sonar-scanner</code> CLI: the Jenkins tool <code>sonar-scanner-cli-&lt;version&gt;</code> named in <code>tools.sonar.sonarScannerVersion</code>, otherwise <code>sonar-scanner</code> on the <code>PATH</code> of the agent. It gets <code>tools.sonar.&lt;tool&gt;.flags</code> (of a Gradle, Android or Maven block only the arguments that start with <code>-Dsonar.</code>), the sources of the service and the coverage report of pip (<code>coverage.xml</code>) and npm (<code>coverage/lcov.info</code>). An argument of the service wins over the one the library would add.</li>
 <li><strong>Branch and retry:</strong> the branch of the build is passed as <code>-Dsonar.branch.name</code>. A server that refuses the branch name, as the Community Edition does, fails that attempt; the library logs a <code>[SONAR]</code> line and runs the analysis once more without the branch, and the stage fails only when the second attempt fails as well. <code>tools.sonar.branchAnalysis: false</code> skips the first attempt.</li>
+<li><strong>Quality gate:</strong> the stage waits for the quality gate of SonarQube, 5 minutes by default (<code>tools.sonar.qualityGate</code> of the library defaults). A service sets its own <code>tools.sonar.qualityGate.timeoutMinutes</code>, or <code>waitForQualityGate: false</code> to leave the quality gate out. The console names the wait and the answer; a wait that ran out is <code>TIMEOUT</code>, an answer that could not be read is <code>ERROR</code>.</li>
 </ul>
 <hr />
 <h2 id="10-dependency-security-goldenfix-nexus-iq">10. Dependency Security &amp; GoldenFix – Nexus IQ</h2>
@@ -837,32 +858,40 @@ devSecOpsPipeline(
         path: 'catalogs/libs.versions.toml'</code></li>
 <li><strong>Priority Upgrade Rule:</strong> GoldenFix (<code>SharedCatalogRepositoryService</code>) inspects the shared <code>versionCatalogRepo</code> <strong>first</strong>. Any vulnerable dependency (or version property referenced by the project) that is managed in the shared catalog repository is upgraded there first, committed, pushed, and raised/updated as a shared Pull Request in the catalog repository across all participating projects.</li>
 <li>Only remaining dependencies that are <strong>not</strong> managed in the shared version catalog are upgraded in the local project repository.</li>
+<li>Without <code>branch</code> the catalog repository is read from <code>master</code> (before 2026-12-08 from <code>main</code>).</li>
+<li><strong>Pre-check build:</strong> before GoldenFix raises a version it builds the project with it. A Maven service runs the <code>mvn</code> of <code>build.maven.mvnPath</code> for that build, and a Gradle service starts its wrapper with <code>sh</code>, so a <code>gradlew</code> without the executable bit works as well.</li>
 </ul>
 <h3 id="decoupled-multi-module-multi-repository-static-security-flow">Decoupled Multi-Module &amp; Multi-Repository Static Security Flow:</h3>
-<p>For every module in a multi-module project and every repository attached to a multi-repository project:
-1. <strong>Stage 1: Build Artifact (without tests):</strong> The pipeline first builds application artifacts for every service/module without executing unit tests (e.g., <code>-DskipTests</code> / <code>-x test</code>, or <code>NuGet.exe</code> + <code>MSBuild.exe</code> / <code>dotnet build</code> for .NET). If a Node.js build is configured (<code>build.node.enabled: true</code>), npm commands run as Stage 0 before compiling the backend application.
-2. <strong>Stage 2: Static analysis at the same time (Unit Tests with Coverage + Nexus IQ + SAST + SonarQube -&gt; Golden PR):</strong> by default the four run as parallel branches of the Jenkins stage <em>Static analysis</em> (<code>staticAnalysis.parallel: false</code> in any service runs them one after another).
-   - <strong>Unit Tests &amp; Coverage (per module/repository):</strong> Runs automated unit tests (<code>vstest.console.exe</code>, <code>dotnet test</code>, Gradle, Maven, pytest, npm, Flutter, Cypress), parses <code>.trx</code> and JUnit XML results, and aggregates JaCoCo, Cobertura, OpenCover &amp; LCOV code coverage per module/repository.
-   - <strong>Nexus IQ &amp; GoldenFix:</strong> Evaluates open-source dependencies against security policies, upgrades shared <code>versionCatalogRepo</code> catalogs first and local manifests second, and raises/updates the Golden Pull Request.
-   - <strong>SAST (HCL AppScan):</strong> Compiles and queues the scan of every service in a copy of the workspace (<code>&lt;WORKSPACE_TMP&gt;/dso-sast-workspace</code>, on a Windows agent <code>&lt;WORKSPACE_TMP&gt;\dso-sast</code>), so its compile never touches the files the other branches read, then waits for the results and the reports.
-   - <strong>SonarQube:</strong> Starts a service once the unit tests of every service in the same source folder have written their coverage. If code coverage was not yet calculated during Unit tests, SonarQube triggers coverage collection (<code>checkCoverage()</code>) automatically before executing the scanner, ingests test &amp; coverage reports, and renders SonarQube badges.
-3. <strong>Stage 3: Results:</strong> A failing branch turns its stage red while the other branches finish. The console and the report show how long the four stages would take one after another and how long they took at the same time.
-   - The full and extended pipelines run the regression, smoke and performance tests and DAST at the same time in the same way (<em>Dynamic analysis</em>, <code>dynamicAnalysis.parallel</code>).
-4. <strong>Stage 4: Static Security PR Decoration &amp; Final Report:</strong>
-   - Posts inline SAST and SonarQube vulnerability comments with suggested remediation directly on the exact file and line of the Golden Pull Request (resolved relative to each repository root).
-   - Generates the final HTML report containing the <strong>Unit Tests</strong> card (listed per module/repository + all-modules summary), <strong>Code Coverage</strong> card (listed per module/repository + summary), <strong>SAST</strong> report links, <strong>SonarQube</strong> dashboard link &amp; badges, and <strong>Nexus IQ GoldenFix</strong> card with Golden Fix link, Golden Pull Request link, and SAST inline comments list.</p>
+<p>For every module in a multi-module project and every repository attached to a multi-repository project:</p>
+<ol>
+<li><strong>Stage 1: Build Artifact (without tests):</strong> The pipeline first builds application artifacts for every service/module without executing unit tests (e.g., <code>-DskipTests</code> / <code>-x test</code>, or <code>NuGet.exe</code> + <code>MSBuild.exe</code> / <code>dotnet build</code> for .NET). If a Node.js build is configured (<code>build.node.enabled: true</code>), npm commands run as Stage 0 before compiling the backend application.</li>
+<li><strong>Stage 2: Static analysis at the same time (Unit Tests with Coverage + Nexus IQ + SAST + SonarQube -&gt; Golden PR):</strong> by default the four run as parallel branches of the Jenkins stage <em>Static analysis</em> (<code>staticAnalysis.parallel: false</code> in any service runs them one after another).</li>
+<li><strong>Unit Tests &amp; Coverage (per module/repository):</strong> Runs automated unit tests (<code>vstest.console.exe</code>, <code>dotnet test</code>, Gradle, Maven, pytest, npm, Flutter, Cypress), parses <code>.trx</code> and JUnit XML results, and aggregates JaCoCo, Cobertura, OpenCover &amp; LCOV code coverage per module/repository.</li>
+<li><strong>Nexus IQ &amp; GoldenFix:</strong> Evaluates open-source dependencies against security policies, upgrades shared <code>versionCatalogRepo</code> catalogs first and local manifests second, and raises/updates the Golden Pull Request.</li>
+<li><strong>SAST (HCL AppScan):</strong> Compiles and queues the scan of every service in a copy of the workspace (<code>&lt;WORKSPACE_TMP&gt;/dso-sast-workspace</code>, on a Windows agent <code>&lt;WORKSPACE_TMP&gt;\dso-sast</code>), so its compile never touches the files the other branches read, then waits for the results and the reports.</li>
+<li><strong>SonarQube:</strong> Starts a service once the unit tests of every service in the same source folder have written their coverage. If code coverage was not yet calculated during Unit tests, SonarQube triggers coverage collection (<code>checkCoverage()</code>) automatically before executing the scanner, ingests test &amp; coverage reports, and renders SonarQube badges.</li>
+<li><strong>Stage 3: Results:</strong> A failing branch turns its stage red while the other branches finish. The console and the report show how long the four stages would take one after another and how long they took at the same time.</li>
+<li>The full and extended pipelines run the regression, smoke and performance tests and DAST at the same time in the same way (<em>Dynamic analysis</em>, <code>dynamicAnalysis.parallel</code>).</li>
+<li><strong>Stage 4: Static Security PR Decoration &amp; Final Report:</strong></li>
+<li>Posts inline SAST and SonarQube vulnerability comments with suggested remediation directly on the exact file and line of the Golden Pull Request (resolved relative to each repository root).</li>
+<li>Generates the final HTML report containing the <strong>Unit Tests</strong> card (listed per module/repository + all-modules summary), <strong>Code Coverage</strong> card (listed per module/repository + summary), <strong>SAST</strong> report links, <strong>SonarQube</strong> dashboard link &amp; badges, and <strong>Nexus IQ GoldenFix</strong> card with Golden Fix link, Golden Pull Request link, and SAST inline comments list.</li>
+</ol>
 <hr />
 <h2 id="11-deployments-and-disable-nexus-delivery-openshift-vm">11. Deployments and "Disable Nexus Delivery" (OpenShift &amp; VM)</h2>
 <h3 id="skipping-nexus-artifact-publishing">Skipping Nexus Artifact Publishing:</h3>
-<p>If your deployment does not require publishing binaries to Nexus, toggle delivery off:
-- For Virtual Machines (VM): <code>deploy.vm.rd.nexusDeliveryEnabled: false</code>
-- For OpenShift containers: <code>deploy.openshift.rd.nexusDeliveryEnabled: false</code>
-- <code>delivery.nexusDeliveryEnabled</code> of the service wins over both settings.
-- The pipeline skips artifact upload and suppresses delivery validation errors.</p>
+<p>If your deployment does not require publishing binaries to Nexus, toggle delivery off:</p>
+<ul>
+<li>For Virtual Machines (VM): <code>deploy.vm.rd.nexusDeliveryEnabled: false</code></li>
+<li>For OpenShift containers: <code>deploy.openshift.rd.nexusDeliveryEnabled: false</code></li>
+<li>For either target: <code>delivery.nexusDeliveryEnabled: false</code>, or <code>delivery.enabled: false</code>, the same switch under the name BBH uses.</li>
+<li>The delivery of a service is off when any of these four keys is <code>false</code>. Before 2026-12-08, <code>delivery.nexusDeliveryEnabled: true</code> won over the two keys of the deploy target.</li>
+<li>The pipeline skips artifact upload and suppresses delivery validation errors.</li>
+</ul>
 <h3 id="snapshot-tag-download-and-release">Snapshot tag, download and release:</h3>
 <ul>
 <li>Stage 6 publishes the snapshot of every service under one tag per run, <code>&lt;BUILD_NUMBER&gt;-&lt;yyyyMMdd-HHmmss&gt;</code> (UTC), and writes it to <code>build.tag</code>. A Gradle service names the files to publish in <code>delivery.push.gradle.artifacts</code>; without them it is not required. A Maven service uses <code>delivery.push.maven</code> (or the earlier <code>delivery.maven</code> with <code>build.buildPath</code>). An npm or pip service uploads its package with the Maven goals of <code>delivery.push.maven</code>, for example <code>deploy:deploy-file</code>. Stage 6 records the coordinates and the SHA-256 of every uploaded file in <code>nexus-delivery.json</code>, which the security pipeline archives and the extended pipeline copies with <code>build.tag</code>.</li>
 <li>The extended pipeline copies <code>build.tag</code> from the security job. Its stage <em>Download artifacts from Nexus Repo</em> downloads that snapshot into <code>delivery.pull.outputDirectory</code> when <code>delivery.pull</code> is set; an OpenShift service deploys its image instead.</li>
+<li><code>delivery.useProjectVersion: true</code> in the first service that stage 6 delivers names the snapshot of the run after the project version of that service, taken from <code>pom.xml</code> or from the Gradle build files, instead of <code>&lt;BUILD_NUMBER&gt;-&lt;yyyyMMdd-HHmmss&gt;</code>. The console names it: <code>[NEXUS] Artifact version: &lt;tag&gt;</code>.</li>
 <li>A VM service is deployed to the lower test region with UrbanCode Deploy (DOD); the component versions carry the tag of <code>build.tag</code>, otherwise the build number.</li>
 <li>Stage 12, after the release gate, publishes the files that stage 6 uploaded once more as the release <code>&lt;tag&gt;</code> to <code>delivery.release.repositoryUrl</code>, without building again: a Maven, npm or pip service with its Maven goals, with <code>delivery.release.repositoryId</code> as the server ID (default: that of the snapshot upload), a Gradle service with its Gradle wrapper, logged in with <code>delivery.release.credentialsId</code> when it is set. The stage checks the SHA-256 of every file first, looks the release up before it uploads and never replaces one. <code>delivery.release.enabled: false</code> keeps the snapshot as the delivered artifact. Without a release repository (the bundled library defaults set none) the stage is not required and the snapshot stays the delivered artifact, as before; an OpenShift service delivers its image.</li>
 <li>In the full pipeline a .NET service pushes its NuGet package in stage 12 to <code>delivery.nuget.releaseSource</code> with <code>--skip-duplicate</code>. Without a release feed, on a virtual machine with the Nexus delivery on, the package that stage 6 pushed to <code>delivery.nuget.source</code> is the delivered package; with the Nexus delivery off, and on OpenShift, stage 12 pushes the package to <code>delivery.nuget.source</code>, as before. The extended pipeline builds no NuGet package and pushes none: on a virtual machine with the Nexus delivery on, the package that stage 6 of the security pipeline pushed stays the delivered package; with the Nexus delivery off, and on OpenShift, only stage 12 of the full pipeline pushes the package.</li>
@@ -873,12 +902,16 @@ devSecOpsPipeline(
 </ul>
 <hr />
 <h2 id="12-telemetry-dora-metrics-influxdb-and-grafana">12. Telemetry, DORA Metrics, InfluxDB, and Grafana</h2>
-<p>Every stage automatically emits telemetry points to InfluxDB:
-- <strong>DORA Metrics:</strong> Deployment Frequency, Lead Time for Changes, Change Failure Rate, Time to Restore Service (MTTR).
-- <strong>Quality &amp; Duration Metrics:</strong> Build duration, test counts, JaCoCo/LCOV coverage points, vulnerability totals.
-- Visualize results across BBH enterprise Grafana dashboards.</p>
-<p>The pipeline report of every run also shows:
-- <strong>Manual Actions vs DevSecOps</strong> (at the bottom): one line per step that ran, in the order of the pipeline, recalculated on every run. <em>Step</em> shows the step with its own time. <em>Manual actions</em> adds what a person needs to start it: 10 minutes of a manual trigger for the build, Nexus IQ, SAST, SonarQube and each of the regression, smoke and performance tests, 6 hours of the CyberTrack ticket for a DAST, and nothing for the unit tests, the Nexus delivery and the deployments (the SRM ticket of the higher region counts 0 minutes). <em>DevSecOps Automated Actions</em> shows the time of the pipeline; of the steps that run in parallel only the longest has a time. <em>Time gained</em> is the saving in percent, and the line <em>Summary</em> gives both totals and the gain in seconds, minutes and percent. With more than one service, every step lists all configured services with the time the step took for each. The minutes are <code>report.manualEffort</code> in the library defaults.</p>
+<p>Every stage automatically emits telemetry points to InfluxDB:</p>
+<ul>
+<li><strong>DORA Metrics:</strong> Deployment Frequency, Lead Time for Changes, Change Failure Rate, Time to Restore Service (MTTR).</li>
+<li><strong>Quality &amp; Duration Metrics:</strong> Build duration, test counts, JaCoCo/LCOV coverage points, vulnerability totals.</li>
+<li>Visualize results across BBH enterprise Grafana dashboards.</li>
+</ul>
+<p>The pipeline report of every run also shows:</p>
+<ul>
+<li><strong>Manual Actions vs DevSecOps</strong> (at the bottom): one line per step that ran, in the order of the pipeline, recalculated on every run. <em>Step</em> shows the step with its own time. <em>Manual actions</em> adds what a person needs to start it: 10 minutes of a manual trigger for the build, Nexus IQ, SAST, SonarQube and each of the regression, smoke and performance tests, 6 hours of the CyberTrack ticket for a DAST, and nothing for the unit tests, the Nexus delivery and the deployments (the SRM ticket of the higher region counts 0 minutes). <em>DevSecOps Automated Actions</em> shows the time of the pipeline; of the steps that run in parallel only the longest has a time. <em>Time gained</em> is the saving in percent, and the line <em>Summary</em> gives both totals and the gain in seconds, minutes and percent. With more than one service, every step lists all configured services with the time the step took for each. The minutes are <code>report.manualEffort</code> in the library defaults.</li>
+</ul>
 <hr />
 <h2 id="13-complete-devsecops_configyaml-template-with-field-reference">13. Complete devsecops_config.yaml Template with Field Reference</h2>
 <pre><code class="language-yaml"># ==============================================================================
@@ -948,6 +981,27 @@ projects:
           appName: 'payhub-backend'
           namespace: 'payhub-dev'
           deployment: 'payhub-backend-deployment'
+
+    # 8. Optional settings that came with the corrections made at BBH (chapter 18)
+    # tests:
+    #   unitTests:
+    #     failPipelineOnTestFailure: true         # Gradle, Android, Maven: stop the pipeline when the unit tests fail
+    # asoc:
+    #   pollTimeoutMin: 90                        # Minutes to wait for the SAST scan (library default 50)
+    #   pollIntervalSec: 30                       # Seconds between two status polls (library default 30)
+    # sast:
+    #   scanName: 'PAYHUB-API-${GIT_BRANCH}'      # ${GIT_BRANCH} becomes the branch of the build
+    # saClientUtil:                               # First service of the run only: another SAClientUtil archive
+    #   Linux: 'https://tools.bbh.com/nexus/.../SAClientUtil_Linux.zip'
+    #   Windows: 'https://tools.bbh.com/nexus/.../SAClientUtil_Win.zip'
+    # tools:
+    #   sonar:
+    #     qualityGate:
+    #       waitForQualityGate: true              # false leaves the quality gate out
+    #       timeoutMinutes: 15                    # Minutes to wait for the quality gate (library default 5)
+    # delivery:
+    #   enabled: false                            # Same switch as nexusDeliveryEnabled: false
+    #   useProjectVersion: true                   # Snapshot named after the version of pom.xml or the Gradle build
 
   # ----------------------------------------------------------------------------
   # SERVICE 2: Web Frontend (Angular / Node.js)
@@ -1115,6 +1169,36 @@ projects:
 <td>Toggle Nexus delivery</td>
 <td><code>false</code></td>
 <td style="text-align: center;"><span class="badge badge-optional">OPTIONAL</span></td>
+</tr>
+<tr>
+<td><code>delivery.enabled</code></td>
+<td>Toggle Nexus delivery, the name BBH uses</td>
+<td><code>false</code></td>
+<td style="text-align: center;"><span class="badge badge-optional">OPTIONAL</span></td>
+</tr>
+<tr>
+<td><code>delivery.useProjectVersion</code></td>
+<td>Name the snapshot after the project version</td>
+<td><code>true</code></td>
+<td style="text-align: center;"><span class="badge badge-optional">OPTIONAL</span></td>
+</tr>
+<tr>
+<td><code>tests.unitTests.failPipelineOnTestFailure</code></td>
+<td>Stop the pipeline when the unit tests fail</td>
+<td><code>true</code></td>
+<td style="text-align: center;"><span class="badge badge-optional">OPTIONAL</span></td>
+</tr>
+<tr>
+<td><code>asoc.pollTimeoutMin</code></td>
+<td>Minutes to wait for the SAST scan</td>
+<td><code>90</code></td>
+<td style="text-align: center;"><span class="badge badge-default">DEFAULT 50</span></td>
+</tr>
+<tr>
+<td><code>tools.sonar.qualityGate.timeoutMinutes</code></td>
+<td>Minutes to wait for the quality gate</td>
+<td><code>15</code></td>
+<td style="text-align: center;"><span class="badge badge-default">DEFAULT 5</span></td>
 </tr>
 </tbody>
 </table></div>
@@ -1312,12 +1396,14 @@ projects:
 </table></div>
 <hr />
 <h2 id="16-bitbucket-pull-request-decoration-shift-left-feedback">16. Bitbucket Pull Request Decoration &amp; Shift-Left Feedback</h2>
-<p>Security feedback is reported directly in Bitbucket Pull Requests:
-1. <strong>Static Analysis Consolidated Pull Request</strong>:
-   - Nexus IQ GoldenFix safe dependency updates, AppScan SAST inline vulnerability comments, and SonarQube quality findings are presented together in a single Pull Request review.
-   - Findings marked as <code>Noise</code> are automatically excluded.
-2. <strong>Dynamic Analysis Dedicated Pull Request</strong>:
-   - DAST dynamic runtime findings are placed in a dedicated separate Pull Request to isolate runtime operational issues from source code changes.</p>
+<p>Security feedback is reported directly in Bitbucket Pull Requests:</p>
+<ol>
+<li><strong>Static Analysis Consolidated Pull Request</strong>:</li>
+<li>Nexus IQ GoldenFix safe dependency updates, AppScan SAST inline vulnerability comments, and SonarQube quality findings are presented together in a single Pull Request review.</li>
+<li>Findings marked as <code>Noise</code> are automatically excluded.</li>
+<li><strong>Dynamic Analysis Dedicated Pull Request</strong>:</li>
+<li>DAST dynamic runtime findings are placed in a dedicated separate Pull Request to isolate runtime operational issues from source code changes.</li>
+</ol>
 <h3 id="pull-request-of-the-analysed-branch-limits-and-repeated-runs">Pull Request of the Analysed Branch, Limits and Repeated Runs:</h3>
 <ul>
 <li><strong>Where a comment goes:</strong> the findings and the fix AppScan recommends are read from the AppScan on Cloud REST API (<code>Issues/Scan/&lt;scan id&gt;</code> and <code>Issues/&lt;issue id&gt;/Details</code>), not from the PDF or HTML report. A finding in a file the pull request changes is a comment of that file under the line of the finding. A finding in a file the pull request does not change is written in one pull request comment per file, which names the file and the line. A Nexus IQ upgrade is commented in the same way on the manifest that declares the dependency, with the version Nexus IQ recommends; AppScan knows only its own findings, so that fix comes from Nexus IQ. If the AppScan API gives no list of issues, a <code>[WARN]</code> line says so and the comments are built from the HTML report as before.</li>
@@ -1328,10 +1414,82 @@ projects:
 </ul>
 <hr />
 <h2 id="17-sast-rest-api-and-the-appscan-api-key">17. SAST REST API and the AppScan API key</h2>
-<p>Static analysis communicates directly with HCL AppScan on Cloud via REST API v4:
-- <strong>Authentication:</strong> Obtains an API bearer token with the one API key of the functional user, <code>asoc.keyId</code> and the Secret text credential named in <code>asoc.token</code> of <code>resources/com/bbh/devsecops/defaults.yaml</code> of the library. DAST reuses the token of SAST. A <code>keyId</code>, <code>token</code> or <code>credentialsId</code> under <code>asoc</code>, <code>sast</code> or <code>dast</code> of a service is ignored with a <code>[WARN]</code> line.
-- <strong>No secret on the console:</strong> the sign-in body is written to the temporary folder of the build and removed after the call.
-- <strong>Noise Filtering:</strong> Findings marked with status <code>Noise</code> in the AppScan portal are filtered out and not counted against the release quality gate.</p>
+<p>Static analysis communicates directly with HCL AppScan on Cloud via REST API v4:</p>
+<ul>
+<li><strong>Authentication:</strong> Obtains an API bearer token with the one API key of the functional user, <code>asoc.keyId</code> and the Secret text credential named in <code>asoc.token</code> of <code>resources/com/bbh/devsecops/defaults.yaml</code> of the library. DAST reuses the token of SAST. A <code>keyId</code>, <code>token</code> or <code>credentialsId</code> under <code>asoc</code>, <code>sast</code> or <code>dast</code> of a service is ignored with a <code>[WARN]</code> line.</li>
+<li><strong>Kind of the credential:</strong> <code>asoc.credentialsType</code> of the library defaults is <code>secretText</code>, as before, or <code>usernamePassword</code>: one Jenkins Username with password credential, named in <code>asoc.token</code>, that holds the Key ID as the user name and the key secret as the password. Another value stops the sign-in with the two supported values. Like the key itself it is a library default, not a setting of a service.</li>
+<li><strong>Upload:</strong> the IRX archive is uploaded as <code>uploadedFile</code> and the scan is queued with <code>ApplicationFileId</code>, as the REST API of AppScan on Cloud expects now.</li>
+<li><strong>Proxy password:</strong> the password of the proxy account is fetched from the OIS host <code>qcoisapi.bbh.com</code> with the API key of that host, and the shell does not trace the call.</li>
+<li><strong>No secret on the console:</strong> the sign-in body is written to the temporary folder of the build and removed after the call.</li>
+<li><strong>Noise Filtering:</strong> Findings marked with status <code>Noise</code> in the AppScan portal are filtered out and not counted against the release quality gate.</li>
+</ul>
+<hr />
+<h2 id="18-corrections-made-at-bbh-2026-12-08">18. Corrections Made at BBH (2026-12-08)</h2>
+<p>The corrections that BBH made on its copy of this branch while its projects ran the pipelines are part of the library since 2026-12-08. Every new key is optional, and a <code>devsecops_config.yaml</code> without them keeps working.</p>
+<h3 id="new-optional-keys-of-a-service">New Optional Keys of a Service:</h3>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>What it does</th>
+<th>Without it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests.unitTests.failPipelineOnTestFailure</code></td>
+<td><code>true</code> stops the pipeline when the unit test command of a Gradle, Android or Maven service fails</td>
+<td>The stage turns orange and the pipeline goes on</td>
+</tr>
+<tr>
+<td><code>delivery.enabled</code></td>
+<td><code>false</code> switches the Nexus delivery of the service off</td>
+<td><code>delivery.nexusDeliveryEnabled</code> and the keys of the deploy target decide</td>
+</tr>
+<tr>
+<td><code>delivery.useProjectVersion</code></td>
+<td><code>true</code> in the first delivering service names the snapshot of the run after the project version of <code>pom.xml</code> or of the Gradle build files</td>
+<td><code>&lt;BUILD_NUMBER&gt;-&lt;yyyyMMdd-HHmmss&gt;</code></td>
+</tr>
+<tr>
+<td><code>asoc.pollTimeoutMin</code>, <code>asoc.pollIntervalSec</code></td>
+<td>The wait for the SAST scan of the service</td>
+<td>50 minutes, every 30 seconds</td>
+</tr>
+<tr>
+<td><code>tools.sonar.qualityGate.waitForQualityGate</code>, <code>timeoutMinutes</code></td>
+<td>Whether and how long the service waits for its quality gate</td>
+<td>It waits, 5 minutes</td>
+</tr>
+<tr>
+<td><code>saClientUtil.Linux</code>, <code>saClientUtil.Windows</code></td>
+<td>Another SAClientUtil archive, read from the first service of the run</td>
+<td>SAClientUtil 8.0.1744 from the BBH Nexus</td>
+</tr>
+<tr>
+<td><code>${GIT_BRANCH}</code> in <code>sast.scanName</code></td>
+<td>The branch of the build in the name of the SAST scan</td>
+<td>The name as written</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>asoc.credentialsType</code> (<code>secretText</code> or <code>usernamePassword</code>) is a key of the library defaults, see <a href="#17-sast-rest-api-and-the-appscan-api-key">chapter 17</a>.</p>
+<h3 id="what-changes-without-a-new-key">What Changes Without a New Key:</h3>
+<ul>
+<li><strong>Build artifact</strong> is <code>PASS</code>, no longer <code>NOT_REQUIRED</code>, when no service of the run has a Node.js build.</li>
+<li>The Nexus delivery of a service is off when any of <code>delivery.enabled</code>, <code>delivery.nexusDeliveryEnabled</code>, <code>deploy.openshift.rd.nexusDeliveryEnabled</code> and <code>deploy.vm.rd.nexusDeliveryEnabled</code> is <code>false</code>; before, <code>delivery.nexusDeliveryEnabled: true</code> won over the keys of the deploy target.</li>
+<li>The version catalog repository of GoldenFix is read from <code>master</code> when it names no branch; before, from <code>main</code>.</li>
+<li>A service with <code>build.node.enabled: true</code> needs Node.js on the agent for its Gradle or Maven build and its unit tests as well, and each of them is limited to <code>build.node.timeoutMin</code> (30 minutes unless set).</li>
+<li>The archive of the Linux AppScan client is downloaded with <code>curl -k</code>, and the AppScan <code>prepare</code> step shows its output in the console.</li>
+<li>An OpenShift service applies its BuildConfig on every build.</li>
+</ul>
+<h3 id="what-was-not-taken-over-from-the-copy-of-bbh">What Was Not Taken Over From the Copy of BBH:</h3>
+<ul>
+<li>The SAST scanning pipeline keeps its <em>Build artifact</em> stage.</li>
+<li><code>tools.sonar.addBadges</code>, the SonarQube badges in the description of the job, stays a setting that is off unless a service sets it.</li>
+<li>A service cannot set an AppScan API key of its own, nor the kind of its credential; both stay library defaults.</li>
+<li>The security pipeline keeps <code>pipeline-config.yaml</code> and <code>nexus-delivery.json</code> among the files it archives.</li>
+</ul>
         </div>
 
         <footer class="doc-footer">
