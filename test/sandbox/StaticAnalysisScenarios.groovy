@@ -831,7 +831,8 @@ try {
     winSonarClassic.files.putAll([
             'Orders.sln'            : 'Microsoft Visual Studio Solution File',
             'coverage.opencover.xml': '<CoverageSession/>',
-            'TestResults/run.trx'   : '<TestRun/>'
+            'TestResults/run.trx'   : '<TestRun/>',
+            'C:\\tools\\SonarScanner.MSBuild.exe': 'exe'
     ])
     winSonarClassic.steps['waitForQualityGate'] = { [status: 'OK'] }
     winSonarClassic.shHandler = { Map a ->

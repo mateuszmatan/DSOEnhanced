@@ -27,6 +27,17 @@ defaults:
       home:   ""                     # folder of utPLSQL-cli (bin/utplsql)
       url:    ""
       sha256: ""
+    dotnet:                          # .NET build tools of the agents: the folder of the tool or its file; empty = found on the agent
+      dotnetPath:       ""           # dotnet CLI, e.g. C:\Program Files\dotnet or /usr/lib64/dotnet
+      msbuildPath:      ""           # MSBuild.exe, e.g. C:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin
+      nugetPath:        ""           # nuget.exe, e.g. C:\tools\nuget
+      vstestPath:       ""           # vstest.console.exe
+      mstestPath:       ""           # MSTest.exe
+      nunitPath:        ""           # nunit3-console.exe
+      xunitPath:        ""           # xunit.console.exe
+      opencoverPath:    ""           # OpenCover.Console.exe
+      dotcoverPath:     ""           # dotCover.exe
+      sonarScannerPath: ""           # SonarScanner.MSBuild.exe (SonarScanner for .NET)
 
   asoc:                            # HCL AppScan on Cloud API key of the functional user, used by SAST and DAST of every service
     keyId: ""                       # Key ID of the API key; a service cannot change it and sets only its appId

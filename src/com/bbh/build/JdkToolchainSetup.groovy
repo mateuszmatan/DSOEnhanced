@@ -72,7 +72,7 @@ class JdkToolchainSetup implements Serializable {
             String javaPath = state.cfg?.javaPath
             if (javaPath) {
                 script.env.JAVA_HOME = javaPath
-                script.env.PATH = "${javaPath}/bin:${script.env.PATH}"
+                script.env.PATH = script.isUnix() ? "${javaPath}/bin:${script.env.PATH}" : "${javaPath}\\bin;${script.env.PATH}"
             }
             return buildTool
         }
