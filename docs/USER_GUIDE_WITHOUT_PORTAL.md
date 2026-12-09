@@ -27,6 +27,7 @@
 - [16. Bitbucket Pull Request Decoration & Shift-Left Feedback](#16-bitbucket-pull-request-decoration--shift-left-feedback)
 - [17. SAST REST API and the AppScan API key](#17-sast-rest-api-and-the-appscan-api-key)
 - [18. Corrections Made at BBH (2026-12-08)](#18-corrections-made-at-bbh-2026-12-08)
+- [19. One After Another by Default, Credentials From OIS First (2026-12-09)](#19-one-after-another-by-default-credentials-from-ois-first-2026-12-09)
 
 ---
 
@@ -203,11 +204,14 @@ The pipeline supports all enterprise programming languages and build tools (with
 
 Static security analysis executed in the cloud:
 
-- **Stages at the same time:**
-  - By default SAST runs at the same time as the unit tests, Nexus IQ and SonarQube, as a parallel branch of *Static analysis*: it generates the IRX archive in a copy of the workspace, submits the scan to HCL ASOC and reads the results when the scan ends. On a Windows agent the unit tests, Nexus IQ and SonarQube also take turns on the workspace, because a .NET build there locks the files Nexus IQ scans.
-  - `staticAnalysis.parallel: false` in any service, or `DSO_STATIC_ANALYSIS_PARALLEL=false` in the Jenkins environment or in the node properties of one agent, runs the four stages one after another; the report shows how long they took one after another and in parallel.
+- **One after another by default, in parallel on request:**
+  - By default the unit tests, Nexus IQ, SAST and SonarQube run one after another, as four stages of the pipeline.
+  - A parallel run is asked for explicitly: tick the build parameter `RUN_IN_PARALLEL` for one build, set `staticAnalysis.parallel: true` in a service of `devsecops_config.yaml` for every build of the job, or set `DSO_STATIC_ANALYSIS_PARALLEL=true` in the Jenkins environment. SAST then runs at the same time as the unit tests, Nexus IQ and SonarQube, in the Jenkins stage *Static analysis (in parallel)*: it generates the IRX archive in a copy of the workspace, submits the scan to HCL ASOC and reads the results when the scan ends. On a Windows agent the unit tests, Nexus IQ and SonarQube also take turns on the workspace, because a .NET build there locks the files Nexus IQ scans.
+  - In a parallel run Jenkins shows each of the four as a block of its own inside *Static analysis (in parallel)*, with its own state, time and log, and the report marks the stages that ran at the same time and shows how long they took one after another and in parallel ([chapter 19](#19-one-after-another-by-default-credentials-from-ois-first-2026-12-09)).
+  - `staticAnalysis.parallel: false` in a service, or `DSO_STATIC_ANALYSIS_PARALLEL=false` in the Jenkins environment or in the node properties of one agent, keeps the four stages one after another.
 - **Credentials Configuration:**
   - SAST and DAST of every service sign in with the one API key of the functional HCL ASOC user, kept by the DevSecOps team in the library defaults (`asoc.keyId` and the Jenkins Secret text credential named in `asoc.token` of `resources/com/bbh/devsecops/defaults.yaml`).
+  - The key secret, like every credential the library hands to a tool, is looked up in OIS first and read from the Jenkins credential only when OIS does not return it ([chapter 19](#19-one-after-another-by-default-credentials-from-ois-first-2026-12-09)).
   - A service sets only its application ID; a `keyId`, `token` or `credentialsId` of a service is ignored with a `[WARN]` line:
     ```yaml
     asoc:
@@ -298,13 +302,13 @@ tools:
 For every module in a multi-module project and every repository attached to a multi-repository project:
 
 1. **Stage 1: Build Artifact (without tests):** The pipeline first builds application artifacts for every service/module without executing unit tests (e.g., `-DskipTests` / `-x test`, or `NuGet.exe` + `MSBuild.exe` / `dotnet build` for .NET). If a Node.js build is configured (`build.node.enabled: true`), npm commands run as Stage 0 before compiling the backend application.
-2. **Stage 2: Static analysis at the same time (Unit Tests with Coverage + Nexus IQ + SAST + SonarQube -> Golden PR):** by default the four run as parallel branches of the Jenkins stage *Static analysis* (`staticAnalysis.parallel: false` in any service runs them one after another).
+2. **Stage 2: Static analysis (Unit Tests with Coverage + Nexus IQ + SAST + SonarQube -> Golden PR):** by default the four run one after another, as four stages; with the build parameter `RUN_IN_PARALLEL` or `staticAnalysis.parallel: true` they run as parallel branches of the Jenkins stage *Static analysis (in parallel)*, each as a block of its own.
    - **Unit Tests & Coverage (per module/repository):** Runs automated unit tests (`vstest.console.exe`, `dotnet test`, Gradle, Maven, pytest, npm, Flutter, Cypress), parses `.trx` and JUnit XML results, and aggregates JaCoCo, Cobertura, OpenCover & LCOV code coverage per module/repository.
    - **Nexus IQ & GoldenFix:** Evaluates open-source dependencies against security policies, upgrades shared `versionCatalogRepo` catalogs first and local manifests second, and raises/updates the Golden Pull Request.
-   - **SAST (HCL AppScan):** Compiles and queues the scan of every service in a copy of the workspace (`<WORKSPACE_TMP>/dso-sast-workspace`, on a Windows agent `<WORKSPACE_TMP>\dso-sast`), so its compile never touches the files the other branches read, then waits for the results and the reports.
-   - **SonarQube:** Starts a service once the unit tests of every service in the same source folder have written their coverage. If code coverage was not yet calculated during Unit tests, SonarQube triggers coverage collection (`checkCoverage()`) automatically before executing the scanner, ingests test & coverage reports, and renders SonarQube badges.
-3. **Stage 3: Results:** A failing branch turns its stage red while the other branches finish. The console and the report show how long the four stages would take one after another and how long they took at the same time.
-   - The full and extended pipelines run the regression, smoke and performance tests and DAST at the same time in the same way (*Dynamic analysis*, `dynamicAnalysis.parallel`).
+   - **SAST (HCL AppScan):** In a parallel run it compiles and queues the scan of every service in a copy of the workspace (`<WORKSPACE_TMP>/dso-sast-workspace`, on a Windows agent `<WORKSPACE_TMP>\dso-sast`), so its compile never touches the files the other branches read, then waits for the results and the reports.
+   - **SonarQube:** In a parallel run it starts a service once the unit tests of every service in the same source folder have written their coverage. If code coverage was not yet calculated during Unit tests, SonarQube triggers coverage collection (`checkCoverage()`) automatically before executing the scanner, ingests test & coverage reports, and renders SonarQube badges.
+3. **Stage 3: Results:** In a parallel run a failing branch turns its block red while the other branches finish, and the console and the report show how long the four stages would take one after another and how long they took at the same time.
+   - The full and extended pipelines run the regression, smoke and performance tests and DAST in the same way: one after another by default, and at the same time in *Dynamic analysis (in parallel)* with `RUN_IN_PARALLEL` or `dynamicAnalysis.parallel: true`.
 4. **Stage 4: Static Security PR Decoration & Final Report:**
    - Posts inline SAST and SonarQube vulnerability comments with suggested remediation directly on the exact file and line of the Golden Pull Request (resolved relative to each repository root).
    - Generates the final HTML report containing the **Unit Tests** card (listed per module/repository + all-modules summary), **Code Coverage** card (listed per module/repository + summary), **SAST** report links, **SonarQube** dashboard link & badges, and **Nexus IQ GoldenFix** card with Golden Fix link, Golden Pull Request link, and SAST inline comments list.
@@ -336,7 +340,7 @@ If your deployment does not require publishing binaries to Nexus, toggle deliver
 1. **Monitor:** copies `pipeline-config.yaml`, `release-gate.json`, `build.tag` and `nexus-delivery.json` of the last successful build of the security pipeline.
 2. **Download artifacts from Nexus Repo:** the snapshot that the security pipeline delivered.
 3. **Lower test region deployment** (RD).
-4. **Dynamic analysis:** DAST and the regression, smoke and performance tests at the same time, against the lower test region; one after another with `dynamicAnalysis.parallel: false`.
+4. **Tests and DAST:** the regression, smoke and performance tests and DAST against the lower test region, one after another by default; at the same time, in the stage *Dynamic analysis (in parallel)*, with the build parameter `RUN_IN_PARALLEL` or `dynamicAnalysis.parallel: true`.
 5. **Nexus release of the safe artifact** (stage 12), only while the release gate is open.
 6. **Higher test environment deployment** (QC, stage 13), only when the build parameter `DEPLOY_HIGHER_ENV` is ticked and the release gate is open: every stage of the security pipeline and of the extended pipeline is green, and no scanner count is above the policy.
 
@@ -400,9 +404,9 @@ projects:
     sast:
       scanName: 'PAYHUB-BACKEND-API'              # Optional custom scan label
 
-    # Stages at the same time: both are on by default, set false only to run the stages one after another
-    # staticAnalysis:  {parallel: false}          # Unit tests, Nexus IQ, SAST and SonarQube one after another
-    # dynamicAnalysis: {parallel: false}          # Regression, smoke and performance tests and DAST one after another
+    # Stages one after another by default: set true to run them at the same time in every build of the job
+    # staticAnalysis:  {parallel: true}           # Unit tests, Nexus IQ, SAST and SonarQube at the same time
+    # dynamicAnalysis: {parallel: true}           # Regression, smoke and performance tests and DAST at the same time
 
     # 5. Security & Code Quality Tools
     tools:
@@ -661,3 +665,61 @@ The corrections that BBH made on its copy of this branch while its projects ran 
 - `tools.sonar.addBadges`, the SonarQube badges in the description of the job, stays a setting that is off unless a service sets it.
 - A service cannot set an AppScan API key of its own, nor the kind of its credential; both stay library defaults.
 - The security pipeline keeps `pipeline-config.yaml` and `nexus-delivery.json` among the files it archives.
+
+---
+
+## 19. One After Another by Default, Credentials From OIS First (2026-12-09)
+
+### The Order of the Stages:
+Since 2026-12-09 every pipeline runs its stages one after another by default. Before, the unit tests, Nexus IQ, SAST and SonarQube ran at the same time by default, and so did the regression, smoke and performance tests and DAST. A parallel run is now asked for explicitly. For each of the two groups the first of these that holds `true` or `false` decides:
+
+| Order | Where | What it does |
+|---|---|---|
+| 1 | The Jenkins environment variable `DSO_STATIC_ANALYSIS_PARALLEL` or `DSO_DYNAMIC_ANALYSIS_PARALLEL` | `true` runs the group at the same time, `false` one after another, whatever the build and the settings say |
+| 2 | The build parameter `RUN_IN_PARALLEL` of the full, security and extended pipelines | Ticked, both groups of that build run at the same time. Not ticked, the default, the settings are read |
+| 3 | `staticAnalysis.parallel` and `dynamicAnalysis.parallel` of a service in `devsecops_config.yaml`, or of the library defaults | `true` runs the group at the same time, unless another service of the run sets `false` |
+| 4 | Nothing set | One after another |
+
+- A `devsecops_config.yaml` that holds `staticAnalysis.parallel: true` or `dynamicAnalysis.parallel: true` from before keeps its parallel run. A file without the keys now runs one after another; `false` equals the default and the console says that the key can be removed.
+- `RUN_IN_PARALLEL` appears on the page *Build with Parameters* from the second build of a job after the update, as Jenkins reads the parameters of a job from its last build. A security pipeline that starts the extended pipeline hands the ticked parameter on.
+- The first `[STATIC]` and `[DYNAMIC]` line of a run names what decided, for example `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time` or `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (the build parameter RUN_IN_PARALLEL is ticked)`.
+
+### What Jenkins and the Report Show in a Parallel Run:
+- The Jenkins stage *Static analysis (in parallel)* holds four blocks, *Unit tests*, *Dependencies scan (Nexus IQ)*, *SAST - Static Application Security Tests - HCL AppScan* and *SCA (SonarQube)*, and *Dynamic analysis (in parallel)* holds the three tests and DAST. Each block has its own state, time and log, so it is visible what is running, what has ended and what failed. The four stages of the same names of the order one after another are shown as skipped in such a run, and in a run one after another the stage of the group is the skipped one.
+- The panel *Pipeline Stages* of the report opens a group that ran at the same time with a *Parallel block* line that names its stages, the time together and the time one after another; a dashed *AT THE SAME TIME* link joins the stages where a run one after another has an arrow; each stage says with which stages it ran in parallel; and the header of the report names the groups. A run one after another shows none of these.
+
+### Credentials From OIS First:
+Every credential that the library itself hands to a tool is looked up in OIS (One Identity Safeguard, the host of `platform.oisHost`) first, with the A2A certificate that already fetches the password of the proxy account. Only when OIS does not return it, the library reads the Jenkins credential of the same ID, as before. Nothing has to be set for it, and a job whose credentials are in Jenkins only keeps running.
+
+For a credentials ID the library tries, in this order:
+
+1. the A2A key of the credential in `platform.ois.credentials.<credentials ID>`;
+2. the account of that name: the accounts that the certificate may retrieve are listed once per build, and the one named like the credentials ID (or like `account:` of its entry) is read;
+3. the Jenkins credentials store, with the credentials ID;
+4. the settings as they are: a step without a credentials ID runs as before, and a credential that neither OIS nor Jenkins has fails the step as before.
+
+| Looked up in OIS first | Read from Jenkins only |
+|---|---|
+| The AppScan API key secret (`asoc.token`), the SonarQube token of the calls the library makes itself (`tools.sonar.authToken`) and the badge token, the Nexus IQ user of GoldenFix (`nexusiqP`), the Nexus user of the release with Gradle, the Bitbucket user or token (`scm.bitbucket.credentialsId`), the InfluxDB token and the database user of a Liquibase target | What a Jenkins plugin reads by its ID: the Nexus IQ scan and the SonarQube analysis themselves, the checkout with `git` and Git over SSH, the OpenShift token, the `.npmrc` Secret file, the user and token of a remote test job, the secrets of a Flutter build and the NuGet API key; and every credential of a build on a Windows agent |
+
+- The console names the source of every credential once: `[OIS] <ID>: read from OIS on <host> (...)`, `[OIS] <ID>: ... - the Jenkins credentials are used` or `[WARN] [OIS] <ID>: <reason> - falling back to the Jenkins credentials`.
+- The password never passes through Jenkins: a shell step on the agent reads it into a file only the user of the agent can read, outside the workspace, the step that needs it reads the file with the trace of the shell off, and the file is removed when the step ends. It is not in the console log and not in the *Pipeline Steps* view.
+- A password that OIS returned is used; when the tool refuses it, the step fails and the Jenkins credential is not tried after it. `platform.ois.credentials.<credentials ID>: false` leaves one credential to Jenkins, and `platform.ois.enabled: false` all of them.
+- OIS returns a password and no user name: for a user and password credential the user name is `username:` of its entry, else the name of the account.
+- Not yet run against the OIS of BBH: the two requests that list the accounts, the answers of `get-a2a-password.sh` and the trust of the certificate of OIS are to be confirmed in a pilot build. Until then a refusal of OIS costs one request per build and the Jenkins credentials are used.
+
+```yaml
+platform:                                  # in resources/com/bbh/devsecops/defaults.yaml of the library, next to defaults:
+  ois:
+    enabled:             true              # false: the Jenkins credentials only
+    certificate:         "PROXY_ASOCJenk"  # the A2A certificate files under resources/a2a-certs
+    lookupByAccountName: true              # false: only the credentials listed below are read from OIS
+    caBundle:            ""                # CA file on the agent for the request that lists the accounts
+    insecure:            false             # true: that request does not check the certificate of OIS
+    credentials:
+      sonar-token: "<A2A key>"             # a Secret text credential
+      nexusiqP:                            # a user and password credential
+        account:  "svc_nexusiq"            # the account in OIS [default: the credentials ID]
+        username: "svc_nexusiq"            # the user name for the tool [default: the name of the account]
+      influx-token: false                  # read from Jenkins only
+```
