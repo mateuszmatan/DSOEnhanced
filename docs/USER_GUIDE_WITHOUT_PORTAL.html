@@ -223,6 +223,15 @@ li {
 .badge-keyless  { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
 
 /* Tables */
+.doc-card img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 16px 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
 .table-wrapper {
   overflow-x: auto;
   margin: 16px 0 24px;
@@ -671,6 +680,7 @@ devSecOpsPipeline(
     agentNames: ['linux-rhel8', 'linux-docker']
 )
 </code></pre>
+<p><a href="INTEGRATION_GUIDE.html">The integration guide</a> has a tutorial for the first service and a diagram of each pipeline, stage by stage.</p>
 <h3 id="available-pipeline-entry-points">Available Pipeline Entry Points:</h3>
 <ul>
 <li><code>devSecOpsPipeline</code>: Complete delivery pipeline (Build, Unit Tests, SAST, DAST, SonarQube, Nexus IQ, Delivery, Deployment).</li>
@@ -681,7 +691,7 @@ devSecOpsPipeline(
 </ul>
 <h3 id="a-pipeline-of-your-own-design">A Pipeline of Your Own Design:</h3>
 <ul>
-<li>When none of the five fits, a custom <code>Jenkinsfile</code> calls <code>devSecOpsApi</code> and <code>devSecOpsSteps</code> stage by stage; chapter 21 of the library documentation (<code>documentation.html</code>) describes them.</li>
+<li>When none of the five fits, a custom <code>Jenkinsfile</code> calls <code>devSecOpsApi</code> and <code>devSecOpsSteps</code> stage by stage. <a href="INTEGRATION_GUIDE.html">The integration guide</a> shows a whole such pipeline, from the code to the higher test environment, with a diagram and the list of the calls that are required; the file is <code>examples/CustomPipelineWithoutPortal/Jenkinsfile</code>, and chapter 21 of the library documentation (<code>documentation.html</code>) describes every method.</li>
 <li><code>devSecOpsStepApi</code>, whose calls carry a pipeline key that is checked in OneView before every step and take <code>failPipelineIfStepFail</code>, belongs to the version with the portal; see chapter 19 of <code>docs/USER_GUIDE_PORTAL.md</code>. This branch reads no pipeline key and has no <code>devSecOpsStepApi</code>.</li>
 </ul>
 <hr />
@@ -748,6 +758,9 @@ devSecOpsPipeline(
 <li><strong>Unit Test Runners (<code>tests.unitTests.dotnet.runner</code>, default <code>'auto'</code>):</strong> <code>'auto'</code>, <code>'dotnet'</code> (<code>dotnet test</code>), <code>'vstest'</code> (<code>vstest.console.exe</code>), <code>'mstest'</code> (<code>MSTest.exe</code>), <code>'nunit'</code> (<code>nunit3-console.exe</code>), <code>'xunit'</code> (<code>xunit.console.exe</code>), <code>'hybrid'</code>.</li>
 <li><strong>Coverage Tools (<code>tests.unitTests.dotnet.coverageTool</code>, default <code>'auto'</code>):</strong> <code>'auto'</code>, <code>'coverlet'</code> / <code>'xplat'</code> (<code>XPlat Code Coverage</code> in OpenCover format, the default for <code>dotnet test</code>, read by the report and by SonarQube), <code>'cobertura'</code> (Cobertura XML, counted by the report but not imported by SonarQube for C#, so a <code>[WARN]</code> is logged), <code>'opencover'</code> (<code>OpenCover.Console.exe</code>), <code>'dotcover'</code> (<code>dotCover.exe</code>), <code>'none'</code>.</li>
 <li><strong>Invalid Parameter Handling:</strong> any invalid <code>buildTool</code>, <code>mode</code>, <code>useDotnetCli</code>, <code>runner</code>, or <code>coverageTool</code> logs a <code>[WARN]</code> message and falls back to the auto-detected value.</li>
+<li><strong>Build Tools and Their Paths (since 2026-12-09):</strong> <code>dotnet</code>, <code>MSBuild.exe</code>, <code>nuget.exe</code>, <code>vstest.console.exe</code>, <code>MSTest.exe</code>, <code>nunit3-console.exe</code>, <code>xunit.console.exe</code>, <code>OpenCover.Console.exe</code>, <code>dotCover.exe</code> and <code>SonarScanner.MSBuild.exe</code> are looked for in this order: the path of the step (for example <code>tests.unitTests.dotnet.vstestPath</code>), the path of the service (<code>build.dotnet.dotnetPath</code>, <code>msbuildPath</code>, <code>nugetPath</code>, <code>vstestPath</code>, <code>mstestPath</code>, <code>nunitPath</code>, <code>xunitPath</code>, <code>opencoverPath</code>, <code>dotcoverPath</code>, <code>sonarScannerPath</code>), the path for every service (<code>tools.dotnet.&lt;tool&gt;Path</code> of <code>defaults.yaml</code> of the library), then the agent: <code>PATH</code>, the usual folders and, on Windows, the Visual Studio installations. A path is the folder of the tool or its file and may start with a variable of the agent (<code>%ProgramFiles%\dotnet</code>). A path that is not on the agent falls back to the next place with a <code>[WARN]</code> line for each attempt; a path that equals the default gets an <code>[INFO]</code> line that it can be removed. Most services need no path. See <a href="INTEGRATION_GUIDE.html#8-c-and-net-services-the-build-tools-and-their-paths">chapter 8 of the integration guide</a>.</li>
+<li><strong>Unit Tests Without a Setting (since 2026-12-09):</strong> a .NET service with nothing under <code>tests.unitTests</code> runs its unit tests with the runner of its build mode and with coverage. Before, the stage skipped them. With <code>autoresolve parameters: false</code> it skips them as before.</li>
+<li><strong>Agents Without <code>nuget.exe</code>:</strong> the MSBuild build restores the packages itself (<code>/restore /p:RestorePackagesConfig=true</code>) and says so in the console.</li>
 <li><strong>Flutter / Dart &amp; iOS / Swift:</strong></li>
 <li>Mobile, web, and desktop packaging with LCOV test coverage and SonarQube analysis.</li>
 </ul>

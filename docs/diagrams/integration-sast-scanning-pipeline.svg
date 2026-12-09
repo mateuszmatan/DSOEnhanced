@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1286 610" width="1286" height="610" role="img" aria-label="SAST scanning pipeline: devSecOpsSASTScanningPipeline">
+<title>SAST scanning pipeline: devSecOpsSASTScanningPipeline</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/></marker></defs>
+<rect x="0" y="0" width="1286" height="610" fill="#ffffff"/>
+<rect x="0" y="0" width="1286" height="64" fill="#0a2540"/>
+<text x="40" y="29" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">SAST scanning pipeline: devSecOpsSASTScanningPipeline</text>
+<text x="40" y="50" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#bfdbfe">One HCL AppScan static scan of the code, for example every night or on demand. It delivers and deploys nothing.</text>
+<text x="40" y="92" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" letter-spacing="0.3">FROM THE COMMIT TO THE STAGES OF THE PIPELINE</text>
+<rect x="40" y="106" width="150" height="88" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.6"/>
+<text x="115.0" y="138.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#475569">DEVELOPER</text>
+<text x="115.0" y="152.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Commit or pull</text>
+<text x="115.0" y="167.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">request in Bitbucket</text>
+<rect x="216" y="106" width="150" height="88" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.6"/>
+<text x="291.0" y="138.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#475569">JENKINS</text>
+<text x="291.0" y="152.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Jenkins job reads</text>
+<text x="291.0" y="167.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">the Jenkinsfile</text>
+<path d="M 192.0 150.0 L 213.0 150.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="400" y="138" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#334155">The stages below run in this order.</text>
+<text x="400" y="155" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#334155">The small name under a stage is its step in a pipeline of your own:</text>
+<text x="400" y="172" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#334155">devSecOpsStepApi.&lt;step&gt;(pipelineKey: ...) with the portal, devSecOpsSteps.&lt;step&gt;(devSecOpsApi) without it.</text>
+<rect x="40" y="244" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="115.0" y="267.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED</text>
+<text x="115.0" y="281.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Monitor source</text>
+<text x="115.0" y="296.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">changes</text>
+<text x="115.0" y="314.75" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">monitorSources</text>
+<rect x="216" y="244" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="291.0" y="275.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED</text>
+<text x="291.0" y="289.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Build artifact</text>
+<text x="291.0" y="307.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">buildArtifacts</text>
+<path d="M 192.0 288.0 L 213.0 288.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="392" y="244" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="467.0" y="275.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="467.0" y="289.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">SAST (HCL AppScan)</text>
+<text x="467.0" y="307.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">sast</text>
+<path d="M 368.0 288.0 L 389.0 288.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="568" y="244" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="643.0" y="260.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED, POST ALWAYS</text>
+<text x="643.0" y="274.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Report,</text>
+<text x="643.0" y="289.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">release-gate.json</text>
+<text x="643.0" y="304.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">and metrics</text>
+<text x="643.0" y="322.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">finish / finishPipeline</text>
+<path d="M 544.0 288.0 L 565.0 288.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 291.0 196.0 L 291.0 219.0 L 115.0 219.0 L 115.0 241.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="40" y="368" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" letter-spacing="0.3">WHAT THE TEAM GETS</text>
+<rect x="40.0" y="384" width="384.6666666666667" height="50" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6"/>
+<text x="232.33333333333334" y="404.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#475569">HTML REPORT OF THE SCAN</text>
+<text x="232.33333333333334" y="418.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">SAST report in the build</text>
+<rect x="450.6666666666667" y="384" width="384.6666666666667" height="50" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6"/>
+<text x="643.0" y="404.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#475569">FINDINGS ON THE CHANGED LINES</text>
+<text x="643.0" y="418.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Comments in the pull request</text>
+<rect x="861.3333333333334" y="384" width="384.6666666666667" height="50" rx="8" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.6"/>
+<text x="1053.6666666666667" y="404.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#475569">COMPARED WITH THE POLICY</text>
+<text x="1053.6666666666667" y="418.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Counts in the pipeline report</text>
+<text x="40" y="468" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" letter-spacing="0.3">THE WHOLE INTEGRATION IN THE JENKINSFILE</text>
+<rect x="40" y="476" width="1206" height="61" rx="6" fill="#0f172a"/>
+<text x="54" y="492" xml:space="preserve" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="11" fill="#e2e8f0">@Library(&#x27;DevSecOpsJenkinsLibrary&#x27;) _</text>
+<text x="54" y="507" xml:space="preserve" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="11" fill="#e2e8f0">devSecOpsSASTScanningPipeline(pipelineKey: &#x27;&lt;key from OneView&gt;&#x27;)                          // with the portal</text>
+<text x="54" y="522" xml:space="preserve" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="11" fill="#e2e8f0">devSecOpsSASTScanningPipeline(projectNames: &#x27;backend-api&#x27;, agentNames: [&#x27;linux-agent&#x27;])   // without the portal</text>
+<text x="40" y="553" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" letter-spacing="0.3">LEGEND</text>
+<rect x="40" y="565" width="34" height="16" rx="4" fill="#0a2540" stroke="#0a2540" stroke-width="1.4"/>
+<text x="84" y="577" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">DevSecOps call that is required: without it the pipeline does not work or the release gate stays closed</text>
+</svg>
