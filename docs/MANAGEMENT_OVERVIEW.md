@@ -1,6 +1,6 @@
 # DevSecOps at BBH: overview for senior management
 
-Status of 2026-11-20, names as of 2026-11-22, the three areas, the release delivery and the continuous integration as of 2026-11-23, the corrections made at BBH and the pipelines of a team's own design as of 2026-12-08. Prepared by the DevSecOps team, ITSS COE.
+Status of 2026-11-20, names as of 2026-11-22, the three areas, the release delivery and the continuous integration as of 2026-11-23, the corrections made at BBH and the pipelines of a team's own design as of 2026-12-08, the order of the steps and the credentials from OIS as of 2026-12-09. Prepared by the DevSecOps team, ITSS COE.
 
 ## 1. What it is, in one paragraph
 
@@ -31,9 +31,9 @@ A project chooses how much of this a job runs: only the static security scan, th
 
 ## 3. Why it pays off
 
-**Time.** The steps that do not depend on each other run at the same time: unit tests, Nexus IQ, SAST and SonarQube as one group, and regression, smoke and performance tests with DAST as a second group. Every report shows, for that very build, how long the groups would have taken one after another, how long they took, and the time saved.
+**Time.** The steps that do not depend on each other can run at the same time: unit tests, Nexus IQ, SAST and SonarQube as one group, and regression, smoke and performance tests with DAST as a second group. Since 2026-12-09 the pipelines run one step after another by default, which is the order that is easiest to follow, and a team switches the parallel run on where it wants the time: with one tick for a build, or as a setting for every build. Jenkins then shows every parallel step as a block of its own, and the report shows, for that very build, which steps ran together, how long the groups would have taken one after another, how long they took, and the time saved.
 
-**Manual effort.** Every report ends with the table *Manual Actions vs DevSecOps*. For every step of the run it sets the time the same work costs when people start it by hand next to the time the pipeline took, and shows the time gained in percent. With the assumptions agreed with the DevSecOps team (10 minutes of a specialist for each manual trigger of the build, Nexus IQ, SAST, SonarQube and each of the three tests, and 6 hours for the CyberTrack ticket of a DAST), the manual overhead of one full release candidate is about 7 hours 10 minutes, on top of the time the tools themselves need; because the scans and the tests run in parallel, the pipeline also needs only the time of the longest of them. The assumptions are settings, so the table can be recalibrated with measured BBH figures.
+**Manual effort.** Every report ends with the table *Manual Actions vs DevSecOps*. For every step of the run it sets the time the same work costs when people start it by hand next to the time the pipeline took, and shows the time gained in percent. With the assumptions agreed with the DevSecOps team (10 minutes of a specialist for each manual trigger of the build, Nexus IQ, SAST, SonarQube and each of the three tests, and 6 hours for the CyberTrack ticket of a DAST), the manual overhead of one full release candidate is about 7 hours 10 minutes, on top of the time the tools themselves need; when the scans and the tests run in parallel, the pipeline also needs only the time of the longest of them. The assumptions are settings, so the table can be recalibrated with measured BBH figures.
 
 **Risk.** Every project is measured against the same policy, on every build, and the evidence is kept with the build. A release with findings above the policy is stopped by the pipeline and not by a later review.
 
@@ -63,7 +63,7 @@ Delivered in the last iteration:
 
 - Database-only projects: Liquibase projects, and projects of plain SQL and PL/SQL files for which the library writes the Liquibase changelog itself. Validation, static checks, review SQL, utPLSQL tests, delivery and deployment to the lower test and QC regions.
 - Automatic detection of the technology for every supported kind of project.
-- Parallel static and dynamic analysis, on by default, with the time saved in every report.
+- Parallel static and dynamic analysis with the time saved in every report; since 2026-12-09 on request, one step after another by default.
 - The table of manual against automated effort in every report.
 - Gradle and Maven plugins taken from the BBH Nexus when a build cannot find them.
 - Nexus delivery settings for upload and download (`delivery.push`, `delivery.pull`, `delivery.nexusDeliveryEnabled`).
@@ -77,6 +77,8 @@ Since then, on 2026-11-22: the portal is ITSS COE OneView (short: OneView), and 
 On 2026-11-23: once a release repository is set, in the library defaults or in OneView, the release stage publishes the files that passed the release gate as the release, for Maven, Gradle, npm and pip projects, checked by their SHA-256 and never replaced, and the full pipeline pushes the package of a .NET project to its release feed once one is set; the counts of the open-source check reach the security dashboards; and each of the three sources has a continuous integration build that runs its tests on every change.
 
 On 2026-12-08: the corrections that BBH made while its projects ran the pipelines are part of both versions of the library, so the version with the portal can replace the copy of BBH without losing one of them. A team whose delivery does not fit the five standard pipelines can now build a pipeline of its own design from the steps of the library: every step checks the pipeline key of the team in OneView before it runs, and the team chooses for each step whether a result that is not green stops the build. Such a pipeline releases and deploys to the higher test region only after every scan and test of its pipeline type has run and passed in the build; a step may be left out only where OneView records that the pipeline may leave it out. The extended pipeline no longer releases or deploys when the verdict of its security pipeline is missing, so a release always rests on a known green security scan.
+
+On 2026-12-09: the pipelines run one step after another by default, and the parallel run of the scans and of the tests is switched on where a team wants it, for one build or for all; Jenkins and the report then show which steps ran together and how each of them ended. The passwords and tokens that the pipelines hand to the scanners, to Bitbucket, Nexus and the databases are now asked from OIS, the password safe of BBH, first, and taken from Jenkins only when OIS does not hold them. A password that comes from OIS stays on the build machine for the one step that needs it and is not written to the build log. Moving a credential from Jenkins to OIS therefore needs no change in any project.
 
 How it was verified: the three sources were reviewed against each other on 2026-11-20. The library is covered by an automated suite of more than 1,800 checks in the version without portal and more than 1,900 in the version with portal, which run the real pipeline code against simulated Jenkins, Nexus, AppScan, SonarQube, OpenShift and UrbanCode, and the real Liquibase command line. The portal is covered by its backend unit and regression tests and more than 850 front-end tests. All pass.
 
