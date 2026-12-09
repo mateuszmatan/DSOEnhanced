@@ -1,5 +1,6 @@
 package com.bbh.remediation
 
+import com.bbh.core.CredentialBinder
 import com.bbh.core.PipelineState
 import com.bbh.utils.AppScanReportParser
 import com.bbh.utils.BuildUtils
@@ -109,7 +110,7 @@ class SecurityFindingsParser implements Serializable {
         if (!projectKey || !authToken) return out
 
         try {
-            script.withCredentials([script.string(credentialsId: authToken, variable: 'SONAR_TOKEN')]) {
+            new CredentialBinder(script, state).bind([[id: authToken, variable: 'SONAR_TOKEN']]) {
                 String url = "${sonarUrl}/api/issues/search?componentKeys=${projectKey}&resolved=false&ps=30"
                 Map resp = rest.request('GET', url, null, [type: 'bearer', tokenVar: 'SONAR_TOKEN'], 'SonarQube: search issues')
                 def json = (resp.status >= 200 && resp.status < 300) ? rest.parseJson(resp.body as String) : null

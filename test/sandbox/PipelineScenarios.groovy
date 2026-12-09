@@ -25,8 +25,8 @@ String BUILD = 'Build artifact'
 String NIQ = 'Dependencies scan (Nexus IQ)'
 String SAST = 'SAST - Static Application Security Tests - HCL AppScan'
 String SONAR = 'SCA (SonarQube)'
-String STATIC = 'Static analysis'
-String DYNAMIC = 'Dynamic analysis'
+String STATIC = 'Static analysis (in parallel)'
+String DYNAMIC = 'Dynamic analysis (in parallel)'
 String SNAPSHOT = 'Nexus delivery (Static analysis passed)'
 String PULL = 'Download artifacts from Nexus Repo'
 String RD = 'Lower test region deployment'
@@ -82,9 +82,9 @@ Closure runPipeline = { Map spec ->
     Map projects = yaml.load(configText) as Map
     if (spec.coverageMinLine) (((defaults.defaults as Map).coverage as Map)).minLine = spec.coverageMinLine
     if (spec.defaults) (spec.defaults as Closure).call(defaults.defaults as Map)
-    if (!spec.parallel) {
-        (defaults.defaults as Map).staticAnalysis = [parallel: false]
-        (defaults.defaults as Map).dynamicAnalysis = [parallel: false]
+    if (spec.parallel) {
+        (defaults.defaults as Map).staticAnalysis = [parallel: true]
+        (defaults.defaults as Map).dynamicAnalysis = [parallel: true]
     }
     if (spec.dastDisabledFor) (((projects.projects as Map)[spec.dastDisabledFor] as Map).dast as Map).enabled = false
     if (spec.mavenVmDelivery) {
@@ -274,7 +274,14 @@ Closure reordered = { List<String> lines ->
     copyScript.each { String line -> copies.times { kept.remove(line) } }
     kept.sort()
 }
-Closure sequentialView = { String text -> text.replace(sastCopy, '/ws') }
+String arrowHtml = new SandboxHarness(srcDir, stubDir).with { SandboxHarness h -> h.run { h.type('com.bbh.report.HtmlReportCardsView').arrow() } as String }
+Closure withoutParallelBlocks = { String text ->
+    text.replaceAll(/<div class='parallel-block'.*?<\/div><\/div>/, '')
+            .replaceAll(/<div class='parallel-note'.*?<\/div>/, '')
+            .replaceAll(/<div class='parallel-link'.*?<\/div><\/div>/, java.util.regex.Matcher.quoteReplacement(arrowHtml))
+            .replaceAll(/\n<div style='margin-top:2px;opacity:0.7;font-size:0.75rem;'>Ran in parallel - [^<]*<\/div>/, '')
+}
+Closure sequentialView = { String text -> withoutParallelBlocks(text.replace(sastCopy, '/ws')) }
 
 Closure goldenView = { Map r ->
     FakeScript j = r.j as FakeScript
@@ -336,7 +343,9 @@ List<Map> stackRules = [
         rule('pull request decoration logs what it did', /(?m)^(\[error\] \[HTTP\] Bitbucket: (find open pull request|comments of pull request)|\[SECURITY-PR\]|\[DAST-PR\]).*\n/, ''),
         rule('SAST reads the findings and their recommended fix from the AppScan API after the reports', /(?m)^sh set \+x\ncurl [^\n]*\/api\/v4\/Issues\/[^\n]*\n/, ''),
         rule('pull request decoration reads the files a pull request changes and warns when it cannot', /(?m)^(\[error\] \[HTTP\] Bitbucket: files changed in pull request|\[WARN\] \[SECURITY-PR\]).*\n/, ''),
-        rule('SAST logs what it read from the AppScan API', /(?m)^(\[WARN\] )?\[SAST\] [^\n]*(read from the AppScan API|AppScan API Issues\/|from the AppScan API \()[^\n]*\n/, '')
+        rule('SAST logs what it read from the AppScan API', /(?m)^(\[WARN\] )?\[SAST\] [^\n]*(read from the AppScan API|AppScan API Issues\/|from the AppScan API \()[^\n]*\n/, ''),
+        rule('every credential is looked up in OIS first: the A2A certificate is prepared and the accounts it may retrieve are listed', /(?ms)^sh \[OIS: [^\]\n]*\] .*?\n\n/, ''),
+        rule('the lookup in OIS logs where each credential comes from', /(?m)^(\[WARN\] |\[INFO\] )?\[OIS\] [^\n]*\n/, '')
 ]
 
 Closure normalise = { String text, List<Map> rules ->
@@ -580,8 +589,8 @@ Closure verify = { Map spec ->
                 [copied: copied, started: started, branches: branches, chmod: chmod, intoCopy: intoCopy, prepared: prepared, queued: queued, removed: removed, polled: polled,
                  evaluated: evaluated, sonar: sonarFirst, unitLast: unitLast])
         List<String> staticLines = log.findAll { it.startsWith('[STATIC] ') || it.startsWith('[PARALLEL] Static analysis') }
-        check("${name}: the log says that the four stages run at the same time by default, where SAST works, and how long they took one after another and in parallel",
-                staticLines.size() == 4 && staticLines[0] == '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (staticAnalysis.parallel: true, the default)'
+        check("${name}: the log says that the four stages run at the same time and which setting asked for it, where SAST works, and how long they took one after another and in parallel",
+                staticLines.size() == 4 && staticLines[0] == '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (defaults.staticAnalysis.parallel: true)'
                         && staticLines[1] == "[STATIC] SAST compiles and prepares its scans in a copy of the workspace (${sastCopy}), so Unit tests, Nexus IQ and SonarQube run at the same time on the workspace".toString()
                         && staticLines[2] == '[PARALLEL] Static analysis: Unit tests, Dependencies scan (Nexus IQ), SAST - Static Application Security Tests - HCL AppScan, SCA (SonarQube) run at the same time'
                         && staticLines[3] ==~ /\[PARALLEL\] Static analysis: one after another \d+s, in parallel \d+s.*/,
@@ -589,6 +598,24 @@ Closure verify = { Map spec ->
         check("${name}: the report has no table of the time one after another and in parallel, and the Manual Actions vs DevSecOps table marks the steps of the static analysis as parallel",
                 !html.contains("<section id='parallel-stages'") && html.contains('>Static analysis: runs in parallel</span>') && html.contains('>the longest of the '),
                 'the parallel steps are not marked in the report')
+        List<String> staticBlocks = [UNIT, NIQ, SAST, SONAR].collect { "${it} > ${it}".toString() }
+        check("${name}: Jenkins shows Unit tests, Nexus IQ, SAST and SonarQube as four blocks of their own inside ${STATIC}, each in its own parallel branch",
+                j.nestedStages.findAll { String entry -> staticBlocks.contains(entry) } == staticBlocks && j.openStages.isEmpty(), j.nestedStages)
+        String staticBanner = (html =~ /<div class='parallel-block'.*?<\/div><\/div>/).collect { it as String }.find { it.contains('Parallel block &middot; Static analysis<') } ?: ''
+        List<String> staticNotes = [UNIT, NIQ, SAST, SONAR].collect { String stage -> (boxOf(html, "${stage} - gui".toString()) =~ /<div class='parallel-note'.*?<\/div>/).collect { it as String }.join('|') }
+        check("${name}: the Pipeline Stages panel of the report opens the four stages with one Parallel block line that names them and their time together and one after another, and every stage says which stages it ran in parallel with",
+                staticBanner.contains('>Unit tests &#8741; Nexus IQ &#8741; SAST &#8741; SonarQube</div>') && staticBanner.contains('>4 stages ran at the same time &bull; together <b>')
+                        && staticBanner.contains('one after another <b>') && html.count("Parallel block &middot; Static analysis<") == 1
+                        && staticNotes[0].contains('>&#8741; in parallel</span> with Nexus IQ, SAST, SonarQube') && staticNotes[1].contains('</span> with Unit tests, SAST, SonarQube')
+                        && staticNotes[2].contains('</span> with Unit tests, Nexus IQ, SonarQube') && staticNotes[3].contains('</span> with Unit tests, Nexus IQ, SAST')
+                        && html.contains("<div class='parallel-link'") && html.contains('>Ran in parallel - Static analysis: Unit tests, Nexus IQ, SAST, SonarQube'),
+                [banner: staticBanner, notes: staticNotes])
+    } else if ([UNIT, NIQ, SAST, SONAR].every { spec.executed.contains(it) } && !spec.env) {
+        check("${name}: by default Unit tests, Nexus IQ, SAST and SonarQube run one after another as stages of the pipeline, the log says so and names the build parameter and the key that run them at the same time, and the report marks no parallel block",
+                !j.calls.any { it.startsWith('withEnv [DSO_PARALLEL_BRANCH=') } && j.nestedStages.isEmpty()
+                        && log.contains('[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time')
+                        && !html.contains("class='parallel-") && !html.contains('Ran in parallel'),
+                log.findAll { it.startsWith('[STATIC] ') } + j.nestedStages)
     }
     if (spec.executed.contains(DYNAMIC)) {
         List<String> calls = j.calls
@@ -596,11 +623,21 @@ Closure verify = { Map spec ->
         List<String> dynamicLines = log.findAll { it.startsWith('[DYNAMIC] ') || it.startsWith('[PARALLEL] Dynamic analysis') }
         check("${name}: Regression, Smoke and Performance tests and DAST run as four parallel branches, which the log and the report name with their times",
                 branches.every { it >= 0 } && branches == branches.sort(false)
-                        && dynamicLines[0] == '[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (dynamicAnalysis.parallel: true, the default)'
+                        && dynamicLines[0] == '[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (defaults.dynamicAnalysis.parallel: true)'
                         && dynamicLines[1] == "[PARALLEL] Dynamic analysis: ${testStages.join(', ')} run at the same time".toString()
                         && dynamicLines[2] ==~ /\[PARALLEL\] Dynamic analysis: one after another \d+s, in parallel \d+s.*/
                         && html.contains('>Dynamic analysis: runs in parallel</span>'),
                 [branches: branches, log: dynamicLines])
+        List<String> dynamicBlocks = testStages.collect { "${it} > ${it}".toString() }
+        String dynamicBanner = (html =~ /<div class='parallel-block'.*?<\/div><\/div>/).collect { it as String }.find { it.contains('Parallel block &middot; Dynamic analysis<') } ?: ''
+        check("${name}: Jenkins shows the regression, smoke and performance tests and DAST as four blocks of their own inside ${DYNAMIC}, and the report opens them with one Parallel block line",
+                j.nestedStages.findAll { String entry -> dynamicBlocks.contains(entry) } == dynamicBlocks
+                        && dynamicBanner.contains(' stages ran at the same time &bull; together <b>') && html.count("Parallel block &middot; Dynamic analysis<") == 1,
+                [stages: j.nestedStages, banner: dynamicBanner])
+    } else if (testStages.every { spec.executed.contains(it) } && !spec.env) {
+        check("${name}: by default the regression, smoke and performance tests and DAST run one after another as stages of the pipeline and the log names the build parameter and the key that run them at the same time",
+                log.contains('[DYNAMIC] Regression, Smoke and Performance tests and DAST run one after another, the default - the build parameter RUN_IN_PARALLEL or dynamicAnalysis.parallel: true runs them at the same time'),
+                log.findAll { it.startsWith('[DYNAMIC] ') })
     }
     Map loggedResults = [:]
     (log.join('\n') =~ /\[STAGE\]  ([^\n]+)\n\[RESULT\] (\S+)/).each { loggedResults[it[1] as String] = it[2] as String }
@@ -1085,10 +1122,11 @@ check('full pipeline, parallel stages, SAST compile with other Gradle tasks: the
         staticLog(otherTasks) + stagesOf(otherTasks) + [otherCopy, otherCompile, otherRemoved])
 Map noCopy = focused([name: 'full pipeline, parallel stages, the SAST copy cannot be made', buildNumber: 368, parallel: true, breakSastCopy: true])
 FakeScript noCopyJenkins = noCopy.j as FakeScript
-check('full pipeline, parallel stages, the SAST copy cannot be made: the [WARN] names the reason and the fallback, and SAST queues first while Unit tests, Nexus IQ and SonarQube run one after another as before',
+check('full pipeline, parallel stages, the SAST copy cannot be made: the [WARN] names the reason and the fallback, SAST queues first while Unit tests, Nexus IQ and SonarQube run one after another as before, and Jenkins shows each of them as a block of its own inside the stage',
         stagesOf(noCopy)[0].contains(STATIC) && !noCopyJenkins.calls.contains("withEnv [DSO_PARALLEL_BRANCH=${UNIT}]".toString()) && noCopyJenkins.log.contains(orderLine)
+                && noCopyJenkins.nestedStages.take(5) == ["${SAST} (scans queued)".toString(), UNIT, NIQ, SONAR, SAST]
                 && noCopyJenkins.log.contains('[WARN] [STATIC] The workspace could not be copied for SAST (script returned exit code 2) - falling back: SAST queues its scans first and Unit tests, Nexus IQ and SonarQube run one after another while AppScan scans'),
-        staticLog(noCopy) + noCopyJenkins.log.findAll { it.startsWith('[WARN] [STATIC]') })
+        staticLog(noCopy) + noCopyJenkins.log.findAll { it.startsWith('[WARN] [STATIC]') } + noCopyJenkins.nestedStages)
 Map noCopyOther = focused([name: 'full pipeline, parallel stages, no SAST copy and a SAST compile with other Gradle tasks', buildNumber: 369, parallel: true, breakSastCopy: true,
                            configure: { Map p -> ((p.gui as Map).asoc as Map).gradle = [tasks: ['compileJava']] }])
 FakeScript noCopyOtherJenkins = noCopyOther.j as FakeScript
@@ -1098,26 +1136,43 @@ check('full pipeline, parallel stages, no SAST copy and a SAST compile with othe
                 && (noCopyOther.evaluatedAt as List<Integer>).max() < noCopyOtherJenkins.calls.findIndexOf { it.startsWith('sh [Gradle: compileJava]') }
                 && !noCopyOtherJenkins.calls.contains("withEnv [DSO_PARALLEL_BRANCH=${UNIT}]".toString()),
         staticLog(noCopyOther))
-String defaultLine = '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (staticAnalysis.parallel: true, the default)'
+String sameTime = '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time'
+String oneByOne = 'Unit tests, Nexus IQ, SAST and SonarQube run one after another'
 Map equalCompile = focused([name: 'full pipeline, parallel stages, SAST compile equal to the build command', buildNumber: 362, parallel: true,
                             configure: { Map p -> ((p.gui as Map).asoc as Map).gradle = new Yaml().load(new Yaml().dump(((p.gui as Map).build as Map).gradle)) }])
 Map envOn = focused([name: 'full pipeline, parallel stages switched on by the environment', buildNumber: 363, env: [DSO_STATIC_ANALYSIS_PARALLEL: 'true']])
 Map optOut = focused([name: 'full pipeline, parallel stages, one service opts out', buildNumber: 364, parallel: true,
                       configure: { Map p -> (p['backend-api'] as Map).staticAnalysis = [parallel: false] }])
+Map optIn = focused([name: 'full pipeline, parallel stages, one service asks for them', buildNumber: 372,
+                     configure: { Map p -> (p.gui as Map).staticAnalysis = [parallel: true] }])
+Map ticked = focused([name: 'full pipeline, parallel stages, RUN_IN_PARALLEL ticked', buildNumber: 373, params: [DEPLOY_HIGHER_ENV: true, RUN_IN_PARALLEL: true]])
+Map tickedOff = focused([name: 'full pipeline, parallel stages, RUN_IN_PARALLEL ticked and the variable false', buildNumber: 374,
+                         params: [DEPLOY_HIGHER_ENV: true, RUN_IN_PARALLEL: true], env: [DSO_STATIC_ANALYSIS_PARALLEL: 'false']])
 Map wrongValue = focused([name: 'full pipeline, parallel stages, a value that is not a boolean', buildNumber: 370, parallel: true,
                           env: [DSO_DYNAMIC_ANALYSIS_PARALLEL: 'sometimes'], configure: { Map p -> (p.gui as Map).staticAnalysis = [parallel: 'often'] }])
 List<String> wrongLines = (wrongValue.j as FakeScript).log.findAll { it.startsWith('[WARN] [STATIC]') || it.startsWith('[WARN] [DYNAMIC]') }
-check('full pipeline, parallel stages: a SAST compile equal to the build command runs the Static analysis stage by default, DSO_STATIC_ANALYSIS_PARALLEL=true over a false default says that the variable decides, ' +
+check('full pipeline, parallel stages: true in the defaults runs the Static analysis stage also with a SAST compile equal to the build command, DSO_STATIC_ANALYSIS_PARALLEL=true says that the variable decides, ' +
+        'one service with staticAnalysis.parallel true switches the static analysis on and names itself while the tests and DAST stay one after another, ' +
         'and one service with staticAnalysis.parallel false keeps the four stages one after another and names itself',
-        stagesOf(equalCompile)[0].contains(STATIC) && staticLog(equalCompile)[0] == defaultLine
-                && stagesOf(envOn)[0].contains(STATIC) && staticLog(envOn)[0] == '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (DSO_STATIC_ANALYSIS_PARALLEL=true)'
+        stagesOf(equalCompile)[0].contains(STATIC) && staticLog(equalCompile)[0] == "${sameTime} (defaults.staticAnalysis.parallel: true)".toString()
+                && stagesOf(envOn)[0].contains(STATIC) && !stagesOf(envOn)[0].contains(DYNAMIC) && staticLog(envOn)[0] == "${sameTime} (DSO_STATIC_ANALYSIS_PARALLEL=true)".toString()
+                && stagesOf(optIn)[0].contains(STATIC) && !stagesOf(optIn)[0].contains(DYNAMIC) && staticLog(optIn)[0] == "${sameTime} (staticAnalysis.parallel: true of gui)".toString()
                 && !stagesOf(optOut)[0].contains(STATIC) && stagesOf(optOut)[0].contains(DYNAMIC)
-                && staticLog(optOut) == ['[STATIC] backend-api: staticAnalysis.parallel: false - Unit tests, Nexus IQ, SAST and SonarQube run one after another'],
-        [equalCompile, envOn, optOut].collect { stagesOf(it)[0] + staticLog(it) })
-check('full pipeline, parallel stages, a value that is not a boolean: each wrong value gets a [WARN] with the default it falls back to, and the run stays parallel',
+                && staticLog(optOut) == ["[STATIC] backend-api: staticAnalysis.parallel: false - ${oneByOne}".toString()],
+        [equalCompile, envOn, optIn, optOut].collect { stagesOf(it)[0] + staticLog(it) })
+List<String> tickedDynamic = (ticked.j as FakeScript).log.findAll { it.startsWith('[DYNAMIC] ') }
+check('full pipeline, parallel stages, RUN_IN_PARALLEL ticked: the build parameter runs the static analysis and the tests with DAST at the same time without a key in the YAML and the log names it, ' +
+        'and DSO_STATIC_ANALYSIS_PARALLEL=false still keeps the four stages of the static analysis one after another',
+        stagesOf(ticked)[0].containsAll([STATIC, DYNAMIC]) && staticLog(ticked)[0] == "${sameTime} (the build parameter RUN_IN_PARALLEL is ticked)".toString()
+                && tickedDynamic[0] == '[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (the build parameter RUN_IN_PARALLEL is ticked)'
+                && !stagesOf(tickedOff)[0].contains(STATIC) && stagesOf(tickedOff)[0].contains(DYNAMIC)
+                && staticLog(tickedOff) == ["[STATIC] DSO_STATIC_ANALYSIS_PARALLEL=false: ${oneByOne}".toString()]
+                && !(tickedOff.j as FakeScript).log.any { it.startsWith('[INFO] [STATIC] ') },
+        [ticked, tickedOff].collect { stagesOf(it)[0] + staticLog(it) } + tickedDynamic)
+check('full pipeline, parallel stages, a value that is not a boolean: each wrong value gets a [WARN] with the default it falls back to, and true in the defaults still runs the stages at the same time',
         stagesOf(wrongValue)[0].containsAll([STATIC, DYNAMIC])
-                && wrongLines == ["[WARN] [STATIC] gui: staticAnalysis.parallel: 'often' is neither true nor false - the default true is used",
-                                  "[WARN] [DYNAMIC] DSO_DYNAMIC_ANALYSIS_PARALLEL='sometimes' is neither true nor false - it is ignored and dynamicAnalysis.parallel of the services decides, by default true"],
+                && wrongLines == ["[WARN] [STATIC] gui: staticAnalysis.parallel: 'often' is neither true nor false - the default false is used",
+                                  "[WARN] [DYNAMIC] DSO_DYNAMIC_ANALYSIS_PARALLEL='sometimes' is neither true nor false - it is ignored and the build parameter RUN_IN_PARALLEL and dynamicAnalysis.parallel of the services decide, by default false"],
         wrongLines)
 
 Closure parallelRun = { Map spec -> runPipeline([var: 'devSecOpsPipeline', fail: false, parallel: true, job: 'CertScanner-devsecops-pipeline', params: [DEPLOY_HIGHER_ENV: true]] + spec) }

@@ -1,5 +1,6 @@
 package com.bbh.build
 
+import com.bbh.core.CredentialBinder
 import com.bbh.core.OsHelper
 import com.bbh.core.PipelineState
 import com.bbh.utils.BuildUtils
@@ -146,8 +147,7 @@ class LiquibaseRunner implements Serializable {
 
     def online(Map target, List env, Closure body) {
         try {
-            return script.withCredentials([script.usernamePassword(credentialsId: target.credentialsId as String,
-                    usernameVariable: 'DSO_DB_USER', passwordVariable: 'DSO_DB_PASSWORD')]) {
+            return new CredentialBinder(script, state).bind([[id: target.credentialsId as String, usernameVariable: 'DSO_DB_USER', passwordVariable: 'DSO_DB_PASSWORD']]) {
                 script.withEnv(env) {
                     body()
                 }
@@ -199,7 +199,7 @@ class LiquibaseRunner implements Serializable {
     }
 
     Map shell(Map step, String text) {
-        int status = script.sh(returnStatus: true, label: step.label as String, script: text) as int
+        int status = script.sh(returnStatus: true, label: step.label as String, script: BuildUtils.secretsShell(script, text)) as int
         String out = "${step.dir}/${step.out}"
         return [status: status, text: script.fileExists(out) ? script.readFile(out) as String : '']
     }

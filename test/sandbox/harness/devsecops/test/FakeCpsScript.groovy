@@ -91,7 +91,10 @@ abstract class FakeCpsScript extends Script {
 
     def stages(Closure body) { body.call() }
 
+    boolean running = false
+
     def stage(String name, Closure body) {
+        if (model == null || running) return this.@jenkins.stage(name, body)
         currentStage = [name: name]
         body.call()
         model.stages << currentStage
@@ -121,6 +124,7 @@ abstract class FakeCpsScript extends Script {
     }
 
     void runStages() {
+        running = true
         boolean failed = false
         for (Map st : (model.stages as List<Map>)) {
             String name = st.name as String

@@ -36,11 +36,11 @@ class RestClient implements Serializable {
         String bodyArgs = bodyFile ? "-H 'Content-Type: application/json' --data-binary @'${BuildUtils.escapeForSingleQuotes(bodyFile)}'" : ''
         String out
         try {
-            out = script.sh(label: label ?: "HTTP ${method}", returnStdout: true, script: """#!/bin/bash
+            out = script.sh(label: label ?: "HTTP ${method}", returnStdout: true, script: BuildUtils.secretsShell(script, """#!/bin/bash
 set +x
 set -euo pipefail
 curl -sS -X '${method}' ${authArgs(auth)} -H 'Accept: application/json' ${bodyArgs} -w '\\n%{http_code}' '${BuildUtils.escapeForSingleQuotes(url)}'
-""")
+"""))
         } finally {
             if (bodyFile) script.sh(label: 'Remove request body', script: "rm -f '${BuildUtils.escapeForSingleQuotes(bodyFile)}'")
         }
@@ -127,7 +127,7 @@ Write-Output \$code
             sb.append("echo\n")
         }
         sb.append("cd / && rm -rf '").append(BuildUtils.escapeForSingleQuotes(dir)).append("'\nexit 0\n")
-        return sb.toString()
+        return BuildUtils.secretsShell(script, sb.toString())
     }
 
     @NonCPS

@@ -326,7 +326,7 @@ Execute Liquibase Command: 'liquibase' '--changelog-file=db/changelog-master.xml
 [STAGE]  Build artifact
 [RESULT] PASS
 ------------------------------------------------------------
-[STATIC] defaults.staticAnalysis.parallel: false - Unit tests, Nexus IQ, SAST and SonarQube run one after another
+[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time
 Detected tool from config file is liquibase
 [TEST] Tool: liquibase
 Execute Liquibase Command: 'liquibase' '--changelog-file=db/changelog-master.xml' 'validate'

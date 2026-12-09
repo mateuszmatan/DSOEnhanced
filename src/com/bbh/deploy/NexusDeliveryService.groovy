@@ -1,5 +1,6 @@
 package com.bbh.deploy
 
+import com.bbh.core.CredentialBinder
 import com.bbh.build.BuildRunner
 import com.bbh.core.OsHelper
 import com.bbh.core.PipelineState
@@ -499,8 +500,8 @@ class NexusDeliveryService implements Serializable {
                 script.error "[NEXUS] The Gradle wrapper of ${applicationDir} cannot be run"
             }
             if (credentialsId) {
-                script.withCredentials([script.usernamePassword(credentialsId: credentialsId, usernameVariable: 'ORG_GRADLE_PROJECT_nexusUsername',
-                        passwordVariable: 'ORG_GRADLE_PROJECT_nexusPassword')]) {
+                new CredentialBinder(script, state).bind([[id: credentialsId, usernameVariable: 'ORG_GRADLE_PROJECT_nexusUsername',
+                                                           passwordVariable: 'ORG_GRADLE_PROJECT_nexusPassword']]) {
                     runner.run()
                 }
             } else {

@@ -1,5 +1,6 @@
 package com.bbh.metrics
 
+import com.bbh.core.CredentialBinder
 import com.bbh.core.OsHelper
 import com.bbh.core.PipelineState
 import com.bbh.core.ReleaseGate
@@ -40,7 +41,7 @@ class InfluxDbService implements Serializable {
         try {
             List vars = ["INFLUX_URL=${url}", "INFLUX_FILE=${tmpFile}", "INFLUX_RESPONSE=${responseFile}"]
             if (credId) {
-                script.withCredentials([script.string(credentialsId: credId, variable: 'INFLUX_TOKEN')]) {
+                new CredentialBinder(script, state).bind([[id: credId, variable: 'INFLUX_TOKEN']]) {
                     sendPayload(vars)
                 }
             } else {
@@ -97,11 +98,11 @@ Write-Host "[INFLUX] HTTP $code $(Get-Content -Raw $env:INFLUX_RESPONSE -ErrorAc
 if ([int]$code -ge 300) { exit 1 }
 '''
             } else {
-                script.sh '''set +x
+                script.sh new CredentialBinder(script, state).shell('''set +x
 code=$(curl -sS -o "$INFLUX_RESPONSE" -w '%{http_code}' -X POST "$INFLUX_URL" -H "Authorization: Token $INFLUX_TOKEN" --data-binary "@$INFLUX_FILE") || exit $?
 echo "[INFLUX] HTTP $code $(cat "$INFLUX_RESPONSE" 2>/dev/null)"
 [ "$code" -lt 300 ]
-'''
+''')
             }
         }
     }

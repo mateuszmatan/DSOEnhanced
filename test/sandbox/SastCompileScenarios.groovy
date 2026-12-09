@@ -11,7 +11,7 @@ Closure utils = { -> harness.type('com.bbh.utils.BuildUtils') }
 
 String MONITOR = 'Monitor source changes (download sources)'
 String BUILD = 'Build artifact'
-String STATIC = 'Static analysis'
+String STATIC = 'Static analysis (in parallel)'
 String SAST = 'SAST - Static Application Security Tests - HCL AppScan'
 String UNIT = 'Unit tests'
 String NIQ = 'Dependencies scan (Nexus IQ)'

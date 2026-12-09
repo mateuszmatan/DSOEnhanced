@@ -1,5 +1,6 @@
 package com.bbh.scanner
 
+import com.bbh.core.CredentialBinder
 import com.bbh.build.BuildRunner
 import com.bbh.build.BuildService
 import com.bbh.build.DotnetBuildRunner
@@ -680,10 +681,9 @@ echo "[INFO] IRX size: \$(wc -c < "\$WORKSPACE/\$APPSCAN_SCAN_NAME.irx" | tr -d 
                 if (!credId) {
                     script.error "[${type}] asoc.token is not set in resources/${BuildUtils.defaultsResource()} of the library: with asoc.credentialsType usernamePassword it names the Jenkins Username with password credential that holds the Key ID and the key secret"
                 }
-                script.withCredentials([script.usernamePassword(credentialsId: credId, usernameVariable: 'APPSCAN_KEY_ID',
-                        passwordVariable: 'APPSCAN_KEY_SECRET'
-                    )]) {
-                    response = executeApiLogin(script.env.APPSCAN_KEY_ID as String, script.env.APPSCAN_KEY_SECRET as String)
+                CredentialBinder both = new CredentialBinder(script, state)
+                both.bind([[id: credId, usernameVariable: 'APPSCAN_KEY_ID', passwordVariable: 'APPSCAN_KEY_SECRET']]) {
+                    response = both.fromOis() ? loginWithStoredKey('') : executeApiLogin(script.env.APPSCAN_KEY_ID as String, script.env.APPSCAN_KEY_SECRET as String)
                 }
                 break
 
@@ -694,8 +694,9 @@ echo "[INFO] IRX size: \$(wc -c < "\$WORKSPACE/\$APPSCAN_SCAN_NAME.irx" | tr -d 
                     script.error "[${type}] asoc.keyId is not set in resources/${BuildUtils.defaultsResource()} of the library: the DevSecOps team sets there the Key ID of the AppScan on Cloud API key of the functional user"
                 }
 
-                script.withCredentials([script.string(credentialsId: credId, variable: 'APPSCAN_KEY_SECRET')]) {
-                    response = executeApiLogin(keyId, script.env.APPSCAN_KEY_SECRET as String)
+                CredentialBinder secret = new CredentialBinder(script, state)
+                secret.bind([[id: credId, variable: 'APPSCAN_KEY_SECRET']]) {
+                    response = secret.fromOis() ? loginWithStoredKey(keyId) : executeApiLogin(keyId, script.env.APPSCAN_KEY_SECRET as String)
                 }
                 break
 
@@ -729,6 +730,31 @@ echo "[INFO] IRX size: \$(wc -c < "\$WORKSPACE/\$APPSCAN_SCAN_NAME.irx" | tr -d 
         String payloadFile = "${tmpDir}/asoc-api-key-login.json"
         try {
             script.writeFile(file: payloadFile, text: RestClient.toJson([KeyId: keyId, KeySecret: keySecret]))
+            return (callApi(curlCommand(['-H "Content-Type: application/json"', "-d \"@${payloadFile}\""], appscanApiUrl('Account/ApiKeyLogin')), true) as String).trim()
+        } finally {
+            removeFile(payloadFile)
+        }
+    }
+
+    private String loginWithStoredKey(String keyId) {
+        String tmpDir = (script.env.WORKSPACE_TMP ?: "${script.env.WORKSPACE}@tmp") as String
+        String payloadFile = "${tmpDir}/asoc-api-key-login.json"
+        try {
+            script.withEnv(["DSO_ASOC_KEY_ID=${keyId ?: ''}".toString(), "DSO_ASOC_LOGIN=${payloadFile}".toString()]) {
+                script.sh(label: 'AppScan: write the API key login request', script: BuildUtils.secretsShell(script, '''#!/bin/bash
+set +x
+set -euo pipefail
+umask 077
+mkdir -p "$(dirname "$DSO_ASOC_LOGIN")"
+python3 -I -c 'import json, os
+key = os.environ.get("APPSCAN_KEY_ID") or os.environ.get("DSO_ASOC_KEY_ID") or ""
+secret = os.environ.get("APPSCAN_KEY_SECRET") or ""
+if not key.strip() or not secret:
+    raise SystemExit("the AppScan Key ID or the key secret read from OIS is empty")
+with open(os.environ["DSO_ASOC_LOGIN"], "w") as out:
+    json.dump({"KeyId": key, "KeySecret": secret}, out)'
+'''))
+            }
             return (callApi(curlCommand(['-H "Content-Type: application/json"', "-d \"@${payloadFile}\""], appscanApiUrl('Account/ApiKeyLogin')), true) as String).trim()
         } finally {
             removeFile(payloadFile)

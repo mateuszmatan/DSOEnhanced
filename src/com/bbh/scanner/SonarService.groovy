@@ -1,5 +1,6 @@
 package com.bbh.scanner
 
+import com.bbh.core.CredentialBinder
 import com.bbh.build.BuildRunner
 import com.bbh.build.DotnetBuildRunner
 import com.bbh.build.LiquibaseRunner
@@ -152,8 +153,9 @@ class SonarService implements Serializable {
         if (!credentialsId) return token
         String bound = ''
         try {
-            script.withCredentials([script.string(credentialsId: credentialsId, variable: 'SONAR_BADGE_TOKEN')]) {
-                bound = ((script.env.SONAR_BADGE_TOKEN ?: '') as String).trim()
+            CredentialBinder binder = new CredentialBinder(script, state)
+            binder.bind([[id: credentialsId, variable: 'SONAR_BADGE_TOKEN']]) {
+                bound = binder.read('SONAR_BADGE_TOKEN', script.env.SONAR_BADGE_TOKEN).trim()
             }
         } catch (Exception e) {
             if (e.getClass().getName().endsWith('FlowInterruptedException')) throw e
@@ -259,7 +261,7 @@ class SonarService implements Serializable {
         if (!projectKey) return
         try {
             def counts = ''
-            script.withCredentials([script.string(credentialsId: state.cfg.tools?.sonar?.authToken, variable: "authToken")]) {
+            new CredentialBinder(script, state).bind([[id: state.cfg.tools?.sonar?.authToken, variable: 'authToken']]) {
                 if (os.isWindows()) {
                     counts = script.powershell(returnStdout: true, script: """
 try {
@@ -270,7 +272,7 @@ try {
 } catch { Write-Output '0,0,0,0' }
 """).trim()
                 } else {
-                    counts = script.sh(returnStdout: true, script: """
+                    counts = script.sh(returnStdout: true, script: BuildUtils.secretsShell(script, """
 _TMP=\$(mktemp)
 curl -f -H "Authorization: Bearer \${authToken}" \\
 "${sonarUrl}/api/issues/search?componentKeys=${projectKey}${branchQuery}&types=VULNERABILITY&resolved=false&facets=severities&ps=1" > "\${_TMP}" 2>/dev/null || echo '{}' > "\${_TMP}"
@@ -287,7 +289,7 @@ try:
 except Exception: print('0,0,0,0')
 PYEOF
 rm -f "\${_TMP}"
-""").trim()
+""")).trim()
                 }
                 def parts = counts.split(',')
                 if (parts.length == 4) {

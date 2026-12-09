@@ -614,7 +614,7 @@ cleanWs
 [STAGE]  Build artifact
 [RESULT] PASS
 ------------------------------------------------------------
-[STATIC] defaults.staticAnalysis.parallel: false - Unit tests, Nexus IQ, SAST and SonarQube run one after another
+[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time
 [DB] orders-db test: 10 changesets pending before the update
 [DB] orders-db test: update for contexts test: run 10, previously run 0, filtered out 0
 [DB] orders-db test: compile check: 0 invalid objects, 0 compile errors

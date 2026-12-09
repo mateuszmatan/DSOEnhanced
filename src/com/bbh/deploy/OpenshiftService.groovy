@@ -326,14 +326,13 @@ The parameter 'buildTag'           = ${buildTag}
                 return
             }
             script.echo "Running extended pipeline ${job}"
-            script.build job: job,
-                    wait: false,
-                    parameters: [
-                            script.string(
-                                    name:         'AGENT_NAME',
-                                    value:       script.params.AGENT_NAME
-                            )
-                    ]
+            List parameters = [script.string(name: 'AGENT_NAME', value: script.params.AGENT_NAME)]
+            String parallel = BuildUtils.parallelParameter()
+            if (BuildUtils.strictBoolean(script.params[parallel]) == true) {
+                script.echo "The build parameter ${parallel} is ticked - it is handed to ${job}"
+                parameters << script.booleanParam(name: parallel, value: true)
+            }
+            script.build job: job, wait: false, parameters: parameters
         } else {
             script.echo "Skipping extended pipeline"
         }

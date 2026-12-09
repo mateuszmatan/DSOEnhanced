@@ -68,6 +68,7 @@ class PipelineState implements Serializable {
     Map projectStageTimes           = [:]
     List upstreamGateViolations     = null
     String upstreamPipeline         = ''
+    Map secretLookup                = [:]
 
     @NonCPS
     PipelineState fork() {
@@ -79,6 +80,7 @@ class PipelineState implements Serializable {
         branch.commitAuthor = commitAuthor
         branch.currentProjectName = currentProjectName
         branch.platform = platform
+        branch.secretLookup = secretLookup
         branch.configFile = configFile
         branch.buildTag = buildTag
         branch.deliveredBuildTags = deliveredBuildTags

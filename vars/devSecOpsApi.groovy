@@ -56,6 +56,7 @@ import com.bbh.utils.BuildUtils
 @Field List                _unitTestsDone = []
 @Field List                _branchesEnded = []
 @Field String              _sastWorkspace = ''
+@Field String              _stageGroup = ''
 
 private void _setup() {
     if (_state != null) return
@@ -81,10 +82,10 @@ private Map _kitFor(PipelineState state) {
     PolicyEngine policy = new PolicyEngine(this, state, _os)
     BuildService build = new BuildService(this, state, _os, policy)
     DatabaseBuild database = new DatabaseBuild(this, state, _os, policy, build)
-    BitbucketPullRequestPublisher publisher = new BitbucketPullRequestPublisher(this)
+    BitbucketPullRequestPublisher publisher = new BitbucketPullRequestPublisher(this, state)
     GitSourceRepository gitRepo = new GitSourceRepository(this, state)
     NexusIqService nexusIq = new NexusIqService(this, state, policy, new GoldenFixService(this, state,
-            new NexusIqGoldenFixSource(this), gitRepo, publisher,
+            new NexusIqGoldenFixSource(this, state), gitRepo, publisher,
             [new MavenPomUpdater(), new GradleUpdater(), new NpmPackageJsonUpdater(), new PipUpdater(), new PubUpdater(), new NugetUpdater()],
             new ManifestBuildVerifier(this, new NodeBuildRunner(this, _os))))
     return [state     : state,
@@ -159,6 +160,16 @@ def setupJavaVersion(String javaHome = '/usr/lib/jvm/java-17-openjdk-17.0.19.0.1
 
 def runStage(String name, Closure body) {
     _setup()
+    if (_stageGroup) {
+        stage(name) {
+            _runStage(name, body)
+        }
+        return
+    }
+    _runStage(name, body)
+}
+
+private void _runStage(String name, Closure body) {
     Map kit = _kit()
     PipelineState state = kit.state as PipelineState
     PolicyEngine policy = kit.policy as PolicyEngine
@@ -172,6 +183,27 @@ def runStage(String name, Closure body) {
     } finally {
         state.stageDone(name)
     }
+}
+
+def stageGroup(String group, Closure body) {
+    _setup()
+    if (_stageGroup) error "[PARALLEL] ${group} cannot start inside the group ${_stageGroup}"
+    _stageGroup = group
+    try {
+        body()
+    } finally {
+        _stageGroup = ''
+    }
+}
+
+private void _groupStage(String name, Closure body) {
+    if (_stageGroup) {
+        stage(name) {
+            body()
+        }
+        return
+    }
+    body()
 }
 
 def eachProject(Closure body) {
@@ -481,21 +513,29 @@ def parallelTests() {
 }
 
 private boolean _parallelSwitch(String block, def forced, String envName, String parallelText, String sequentialText) {
-    Map decision = BuildUtils.parallelSwitch(_state.projectsAllCfg, _state.cfgDefaults, block, forced, envName)
+    String parameter = BuildUtils.parallelParameter()
+    Map decision = BuildUtils.parallelSwitch(_state.projectsAllCfg, _state.cfgDefaults, block, forced, envName, params[parameter])
     String tag = block == 'staticAnalysis' ? '[STATIC]' : '[DYNAMIC]'
     for (def warning : (decision.warnings as List)) echo "[WARN] ${tag} ${warning}"
     for (def note : (decision.notes as List)) echo "[INFO] ${tag} ${note}"
     if (!_state.projectsAllCfg) return false
     if (decision.enabled) {
-        echo "${tag} ${parallelText}${decision.source == envName ? " (${envName}=true)" : " (${decision.key}: true, the default)"}"
+        echo "${tag} ${parallelText} (${_parallelOrigin(decision, envName, parameter)})"
     } else if (decision.source == envName) {
         echo "${tag} ${envName}=false: ${sequentialText}"
-    } else if (decision.source == 'defaults') {
-        echo "${tag} ${_defaultsOrigin()}${decision.key}: false - ${sequentialText}"
-    } else {
+    } else if (decision.source == decision.key) {
         echo "${tag} ${(decision.optedOut as List).join(', ')}: ${decision.key}: false - ${sequentialText}"
+    } else {
+        echo "${tag} ${sequentialText}, the default - the build parameter ${parameter} or ${decision.key}: true runs them at the same time"
     }
     return decision.enabled as boolean
+}
+
+private String _parallelOrigin(Map decision, String envName, String parameter) {
+    if (decision.source == envName) return "${envName}=true".toString()
+    if (decision.source == parameter) return "the build parameter ${parameter} is ticked".toString()
+    if (decision.source == 'defaults') return "${_defaultsOrigin()}${decision.key}: true".toString()
+    return "${decision.key}: true of ${(decision.optedIn as List).join(', ')}".toString()
 }
 
 private String _defaultsOrigin() {
@@ -514,13 +554,17 @@ def scanWhileSastRuns(Closure queue, Closure scans, Closure results) {
     String part = 'queue'
     _state.stageStart(sast)
     try {
-        queue()
-        _appScan.removeStagedSources()
+        _groupStage("${sast} (scans queued)".toString()) {
+            queue()
+            _appScan.removeStagedSources()
+        }
         part = 'scans'
         scans()
         part = 'results'
-        results()
-        _policy.finishStage(sast)
+        _groupStage(sast) {
+            results()
+            _policy.finishStage(sast)
+        }
     } catch (Throwable t) {
         if (part == 'scans') {
             _state.stageTimes.remove(sast)

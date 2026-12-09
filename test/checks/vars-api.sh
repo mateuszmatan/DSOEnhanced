@@ -35,11 +35,11 @@ if re.search(r'\bdevSecOpsApi\b', steps_code):
 
 monitor = 'Monitor source changes (download sources)'
 build = 'Build artifact'
-security = [monitor, build, 'Static analysis', 'Unit tests', 'Dependencies scan (Nexus IQ)',
+security = [monitor, build, 'Static analysis (in parallel)', 'Unit tests', 'Dependencies scan (Nexus IQ)',
             'SAST - Static Application Security Tests - HCL AppScan', 'SCA (SonarQube)',
             'Nexus delivery (Static analysis passed)']
 pull = 'Download artifacts from Nexus Repo'
-extended = [monitor, pull, 'Lower test region deployment', 'Dynamic analysis', 'Regression tests (>60% user stories coverage)',
+extended = [monitor, pull, 'Lower test region deployment', 'Dynamic analysis (in parallel)', 'Regression tests (>60% user stories coverage)',
             'Smoke tests', 'Performance tests', 'DAST - Dynamic Application Security Tests - HCL AppScan',
             'Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities', 'Higher test environment deployment']
 expected = {
