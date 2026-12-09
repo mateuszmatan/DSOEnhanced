@@ -208,6 +208,10 @@ class RepoStackAutoResolver implements Serializable {
 
         Map tests = (cfg.tests ?: [:]) as Map
         Map ut = (tests.unitTests ?: [:]) as Map
+        if (!ut) {
+            cfg.tests = [:] + tests + [unitTests: [(toolKey): [runner: 'auto']]]
+            return
+        }
         if (!(ut.get(toolKey) instanceof Map)) return
         Map dnUt = [:] + (ut.get(toolKey) as Map)
         boolean utChanged = false

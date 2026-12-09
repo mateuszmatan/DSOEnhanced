@@ -2,6 +2,7 @@ package com.bbh.deploy
 
 import com.bbh.core.CredentialBinder
 import com.bbh.build.BuildRunner
+import com.bbh.build.DotnetBuildRunner
 import com.bbh.core.OsHelper
 import com.bbh.core.PipelineState
 import com.bbh.utils.BuildUtils
@@ -608,24 +609,41 @@ class NexusDeliveryService implements Serializable {
         if (!nupkgs) {
             script.error "[NEXUS] No .nupkg package matching '${pattern}' found for delivery.nuget"
         }
-        boolean useCli = !os.isWindows() || BuildUtils.booleanValue(state.cfg.build?.dotnet?.useDotnetCli, false)
+        String pushTool = nugetPushTool()
         if (credId) {
             script.withCredentials([script.string(credentialsId: credId, variable: 'NUGET_API_KEY')]) {
-                pushNugetPackages(nupkgs, source, useCli, os.isWindows() ? '$env:NUGET_API_KEY' : '$NUGET_API_KEY', skipDuplicate)
+                pushNugetPackages(nupkgs, source, pushTool, os.isWindows() ? '$env:NUGET_API_KEY' : '$NUGET_API_KEY', skipDuplicate)
             }
         } else {
-            pushNugetPackages(nupkgs, source, useCli, '', skipDuplicate)
+            pushNugetPackages(nupkgs, source, pushTool, '', skipDuplicate)
         }
     }
 
-    private void pushNugetPackages(List<String> nupkgs, String source, boolean useCli, String keyExpr, boolean skipDuplicate) {
+    private String nugetPushTool() {
+        String tool = buildTool()
+        DotnetBuildRunner dotnetRunner = new DotnetBuildRunner(script, os, state.cfg)
+        Map buildCfg = DotnetBuildRunner.toolCfg(state.cfg.build as Map, tool)
+        boolean useCli = !os.isWindows() || dotnetRunner.resolveMode(buildCfg, buildCfg, tool) in ['dotnet', 'cake', 'nuke']
+        if (!useCli && dotnetRunner.toolMissing('nuget', buildCfg, buildCfg) && !dotnetRunner.toolMissing('dotnet', buildCfg, buildCfg)) {
+            script.echo '[NEXUS] nuget.exe was not found on this agent - the package is pushed with dotnet nuget push'
+            useCli = true
+        }
+        String command = dotnetRunner.tool(useCli ? 'dotnet' : 'nuget', buildCfg, buildCfg)
+        String call = command.contains('/') || command.contains('\\')
+                ? (os.isWindows() ? "& '${BuildUtils.psSingleQuote(command)}'".toString() : "'${command}'".toString())
+                : (useCli ? 'dotnet' : command)
+        return useCli ? "${call} nuget push".toString() : "${call} push".toString()
+    }
+
+    private void pushNugetPackages(List<String> nupkgs, String source, String pushTool, String keyExpr, boolean skipDuplicate) {
+        boolean cli = pushTool.endsWith(' nuget push')
         for (String pkg : nupkgs) {
-            if (useCli) {
+            if (cli) {
                 String args = (keyExpr ? " --api-key ${keyExpr}" : '') + (skipDuplicate ? ' --skip-duplicate' : '')
-                os.run("dotnet nuget push '${pkg}' --source '${source}'${args}")
+                os.run("${pushTool} '${pkg}' --source '${source}'${args}")
             } else {
                 String args = (keyExpr ? " -ApiKey ${keyExpr}" : '') + (skipDuplicate ? ' -SkipDuplicate' : '')
-                os.run("nuget.exe push '${pkg}' -Source '${source}'${args} -NonInteractive")
+                os.run("${pushTool} '${pkg}' -Source '${source}'${args} -NonInteractive")
             }
         }
     }

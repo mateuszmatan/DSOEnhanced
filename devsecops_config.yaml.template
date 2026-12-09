@@ -140,9 +140,16 @@ projects:
       #   platform:      ""          # optional MSBuild platform, e.g. "Any CPU", "x64"
       #   restore:       true        # run `nuget restore` / `dotnet restore` before build [default: true]
       #   nugetConfig:   ""          # optional path to NuGet.config
-      #   nugetPath:     ""          # Windows: optional folder or full path to nuget.exe
-      #   msbuildPath:   ""          # Windows: optional folder or full path to MSBuild.exe
-      #   dotnetPath:    ""          # optional folder or full path to dotnet CLI
+      #   dotnetPath:    ""          # tool paths: the folder of the tool or its file, e.g. 'C:\Program Files\dotnet', '%ProgramFiles%\dotnet', /usr/lib64/dotnet
+      #   msbuildPath:   ""          #   order of the lookup: the path of the stage (tests.unitTests.dotnet.*, tools.sonar.*), this path,
+      #   nugetPath:     ""          #   tools.dotnet.<tool>Path of the library defaults, then the agent (PATH, usual folders, Visual Studio)
+      #   vstestPath:    ""          #   a path that is not on the agent falls back to the next place with a [WARN] line
+      #   mstestPath:    ""          #   a path equal to the default gets an [INFO] line that it can be removed
+      #   nunitPath:     ""          #   [default of each: empty, the tool is found on the agent]
+      #   xunitPath:     ""
+      #   opencoverPath: ""
+      #   dotcoverPath:  ""
+      #   sonarScannerPath: ""       # SonarScanner.MSBuild.exe; tools.sonar.sonarScannerMsbuildPath of the service wins
       #   pack:          false       # run `dotnet pack` after build
       #   publish:       false       # run deploy/publish output step after build
       #   publishDir:    ""          # optional publish destination folder
@@ -264,6 +271,7 @@ projects:
         maven:
           goals: ['test', 'jacoco:report']
         # dotnet:                    # C#/.NET unit tests (auto-detected runner and coverage tool when omitted; invalid values log [WARN] and fall back)
+        #                            # a .NET service with no tests.unitTests setting runs its unit tests with the runner of its build mode
         #   runner:         "auto"   # "auto" | "dotnet" | "vstest" | "mstest" | "nunit" | "xunit" | "hybrid"
         #   coverageTool:   "auto"   # "auto" | "coverlet" ("xplat", OpenCover format, read by SonarQube) | "cobertura" (report only) | "opencover" | "dotcover" | "none"
         #   useDotnetCli:   false    # true: run `dotnet test --collect "XPlat Code Coverage;Format=opencover"`

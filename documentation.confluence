@@ -423,6 +423,7 @@ DevSecOpsJenkinsLibrary/           <- library repository root
 │   └── sandbox/                   <- the library running under the real Jenkins script sandbox
 └── examples/
     ├── CertScanner/               <- a complete two project example: the Jenkinsfile and devsecops_config.yaml
+    ├── CustomPipelineWithoutPortal/ <- a pipeline of a team's own design: the Jenkinsfile built with devSecOpsApi and devSecOpsSteps
     ├── pull-request-comments.md   <- examples of the comments the pipeline writes into a pull request
     └── reports/                   <- generated demo reports, one HTML page per pipeline and outcome
 {code}
@@ -727,6 +728,10 @@ h1. 8. Detailed Description Guide for Application Integration
 This chapter is the same for all five pipelines. Do it once, then go to the chapter of the pipeline you chose.
 
 *You do not write any pipeline code.* Your application needs two new files: a {{Jenkinsfile}} of a few lines and a {{devsecops_config.yaml}} that describes its services. Everything else comes from the library.
+
+{info}
+*The integration guide with diagrams.* {{docs/INTEGRATION_GUIDE.md}} (page {{docs/INTEGRATION_GUIDE.html}}) shows the way from the code to the higher test environment as one diagram for each of the five pipelines and for a pipeline of a team's own design, says which DevSecOps calls are required, and has a tutorial for a service with ITSS COE OneView and for one without it. Its diagrams are the files of {{docs/diagrams}}.
+{info}
 
 h3. Step 1 — Register the library in Jenkins
 
@@ -2676,6 +2681,7 @@ h3. Files
 ||File||Purpose||
 |{{CertScanner/Jenkinsfile}}|Loads the library and calls the full pipeline for both services and two agent labels|
 |{{CertScanner/devsecops_config.yaml}}|The settings of both services, the only file you adapt|
+|{{CustomPipelineWithoutPortal/Jenkinsfile}}|A pipeline of a team's own design from the sources to the higher test region: the steps of {{devSecOpsSteps}} called one by one, a stage of the team between them, and the release gate in the {{when}} of the release and of the higher test region deployment (chapter 21)|
 
 The former {{config.yaml}} of the example is kept unchanged as a test fixture, {{test/fixtures/CertScanner/config.yaml}}, as it was at release b815d55: the test suite proves that this release reads it, under either file name, into the configuration that release read, and that {{CertScanner/devsecops_config.yaml}} loads.
 
@@ -3990,7 +3996,7 @@ The library provides full first-class support for C#, F#, and VB.NET application
   ** *{{cake}} and {{nuke}} build automation:* selected when {{build.cake}} or {{.nuke}} is present (or {{mode: cake}} / {{mode: nuke}}), invoking {{dotnet cake}} or {{build.cmd}} / {{./build.sh}} / {{nuke}}.
   ** *Invalid parameter fallback:* if an unrecognized value is provided for {{buildTool}}, {{build.dotnet.mode}}, {{useDotnetCli}}, {{tests.unitTests.dotnet.runner}}, or {{coverageTool}}, the pipeline logs a {{[WARN]}} message and falls back to the auto-detected default.
 * *Classic Windows MSBuild toolchain ({{mode: msbuild}}):*
-  ** *Build (Stage 2):* runs {{NuGet.exe restore}} (with optional {{build.dotnet.nugetConfig}}) followed by {{MSBuild.exe}} with {{build.dotnet.solution}} (auto-detecting {{*.sln}} / {{*.csproj}} / {{*.fsproj}} / {{*.vbproj}} when omitted), {{build.dotnet.configuration}} (default {{Release}}), optional {{platform}}, and {{flags}}. Executable paths can be pinned with {{nugetPath}} and {{msbuildPath}} or resolved from the agent {{PATH}}.
+  ** *Build (Stage 2):* runs {{NuGet.exe restore}} (with optional {{build.dotnet.nugetConfig}}) followed by {{MSBuild.exe}} with {{build.dotnet.solution}} (auto-detecting {{*.sln}} / {{*.csproj}} / {{*.fsproj}} / {{*.vbproj}} when omitted), {{build.dotnet.configuration}} (default {{Release}}), optional {{platform}}, and {{flags}}. The tools are found as *C# and .NET: where the build tools are found* below describes: a path of the service ({{nugetPath}}, {{msbuildPath}}), a path of the library defaults, or the agent.
   ** *Unit tests & Coverage (Stage 2):* supports {{runner: vstest}} ({{vstest.console.exe}}, default for {{msbuild}} mode), {{mstest}} ({{MSTest.exe}}), {{nunit}} ({{nunit3-console.exe}}), {{xunit}} ({{xunit.console.exe}}), or {{dotnet}} ({{dotnet test}}), and coverage collection via {{coverageTool: opencover}} ({{OpenCover.Console.exe}}), {{dotcover}} ({{dotCover.exe}}), {{coverlet}} ({{/Collect:"XPlat Code Coverage;Format=opencover"}}), {{cobertura}} (report only, not imported by SonarQube), or {{none}}. Visual Studio {{.trx}} files are parsed natively via PowerShell into unit-test metrics without Python, and Cobertura/OpenCover XML reports are checked against the coverage gate.
 * *.NET SDK CLI mode ({{mode: dotnet}} or {{useDotnetCli: true}}):*
   ** *Build (Stage 2):* executes {{dotnet restore}}, {{dotnet build --configuration Release --no-restore}}, optional {{dotnet pack}} ({{pack: true}}), and optional {{dotnet publish}} ({{publish: true}}, {{publishDir}}).
@@ -4063,6 +4069,42 @@ projects:
         dotnet:
           useDotnetCli: true
 {code}
+
+h3. C# and .NET: where the build tools are found
+
+The build, the unit tests, the SonarQube analysis, the SAST compile and the NuGet delivery of a .NET service run the tools of the agent. The library looks for each tool in these places and uses the first that has it:
+
+# the path the step sets for itself, for example {{tests.unitTests.dotnet.vstestPath}}, {{tools.sonar.dotnet.dotnetPath}} or {{tools.sonar.sonarScannerMsbuildPath}};
+# the path of the service: {{build.dotnet.<tool>Path}} in {{devsecops_config.yaml}};
+# the path for every service: {{tools.dotnet.<tool>Path}} of {{resources/com/bbh/devsecops/defaults.yaml}}, which the DevSecOps team keeps;
+# the agent: {{PATH}}, then the usual folders ({{DOTNET_ROOT}}, {{%ProgramFiles%\dotnet}}, {{/usr/lib64/dotnet}}, {{/usr/share/dotnet}}, {{/usr/lib/dotnet}}, {{/usr/local/share/dotnet}} and {{.dotnet}} of the home folder; for {{nuget.exe}} the Chocolatey folder and {{C:\tools\nuget}}), and on Windows the Visual Studio installations, which {{vswhere.exe}} lists and where {{MSBuild.exe}} and {{vstest.console.exe}} of the Build Tools are;
+# the name of the tool, as the last attempt.
+
+||Tool||Setting||File on a Windows agent||File on a Linux agent||
+|.NET SDK|{{dotnetPath}}|{{dotnet.exe}}|{{dotnet}}|
+|MSBuild|{{msbuildPath}}|{{MSBuild.exe}}|{{msbuild}}|
+|NuGet|{{nugetPath}}|{{nuget.exe}}|{{nuget}}|
+|VSTest|{{vstestPath}}|{{vstest.console.exe}}|{{vstest.console}}|
+|MSTest|{{mstestPath}}|{{MSTest.exe}}|{{mstest}}|
+|NUnit console|{{nunitPath}}|{{nunit3-console.exe}}|{{nunit3-console}}|
+|xUnit console|{{xunitPath}}|{{xunit.console.exe}}|{{xunit.console}}|
+|OpenCover|{{opencoverPath}}|{{OpenCover.Console.exe}}|{{OpenCover.Console.exe}}|
+|dotCover|{{dotcoverPath}}|{{dotCover.exe}}|{{dotCover}}|
+|SonarScanner for .NET Framework|{{sonarScannerPath}}|{{SonarScanner.MSBuild.exe}}|{{sonar-scanner-msbuild}}|
+
+* *Folder or file.* A path is the folder that holds the tool or the file of the tool itself. {{C:\Program Files\dotnet}} and {{/usr/lib64/dotnet}} are folders, although their last name is the name of the tool: the library asks the agent which of the two a path is. A path with a variable of the agent, such as {{%ProgramFiles%\dotnet}} or {{$DOTNET_ROOT}}, is used as it is written, because only the agent knows its value.
+* *A path that is not on the agent* is not an error. The library goes on to the next place and writes one line for each attempt: {{[WARN] build.dotnet.msbuildPath '<path>' was not found on this agent. Falling back to tools.dotnet.msbuildPath '<path>'.}}, then {{[WARN] tools.dotnet.msbuildPath '<path>' was not found on this agent. Falling back to MSBuild.exe of the agent.}} A tool that is nowhere runs by its name, with {{[WARN] MSBuild.exe was not found on this agent, neither on PATH nor in the usual folders: the command runs as 'MSBuild.exe'. Set build.dotnet.msbuildPath of the service or tools.dotnet.msbuildPath of the library defaults to its folder or to the file.}}
+* *A path that equals the default* is used, and one line says that it can be removed: {{[INFO] build.dotnet.msbuildPath '<path>' equals tools.dotnet of the library defaults and can be removed from the service.}} for the path of the library defaults, {{[INFO] build.dotnet.dotnetPath 'dotnet' equals the default, the dotnet.exe of the agent, and can be removed.}} for the name of the tool.
+* *A tool outside {{PATH}}* is named in the console, {{[BUILD] MSBuild.exe is not on PATH of this agent - using <file>}}, and runs with its full path.
+* *{{PATH}} and {{DOTNET_ROOT}}.* The folders of the tools of a step are put first on {{PATH}} for the step, each once, with the separator of the agent. A folder of the SDK, set as a path or found on the agent, is also {{DOTNET_ROOT}} of the step; a path that names the {{dotnet}} file sets no {{DOTNET_ROOT}}.
+* *Asked once.* The agent is asked for its tools once in a build (the step {{.NET: find the build tools on the agent}}); the build, the unit tests and SonarQube use the answer, and another agent of the same build is asked again.
+* *No {{nuget.exe}} on a Windows agent.* The MSBuild build restores the packages itself: {{[BUILD] nuget.exe was not found on this agent - MSBuild restores the packages (/restore /p:RestorePackagesConfig=true). Set build.dotnet.nugetPath or tools.dotnet.nugetPath to use nuget.exe.}}
+* *A Jenkins tool installation* ({{dotnetInstallationName}}, {{msbuildInstallationName}}) puts its folder on {{PATH}} as before; a tool the lookup did not find gives no {{[WARN]}} line then.
+* *SonarQube.* The begin step, the build and the end step of the SonarScanner for .NET run with the tools and the {{PATH}} of the build. A folder in {{tools.sonar.sonarScannerMsbuildPath}} gives the {{SonarScanner.MSBuild.exe}} of that folder, and {{dotnet sonarscanner}} runs the {{dotnet}} of the build.
+* *NuGet delivery.* The push runs {{nuget.exe}} of the build for .NET Framework code, and {{dotnet nuget push}} for SDK code and on an agent without {{nuget.exe}}.
+* *Unit tests without a unit test setting.* A .NET service with nothing under {{tests.unitTests}} runs its unit tests: the settings read from the repository get {{tests.unitTests.<dotnet|msbuild>.runner: auto}}, shown in the *Auto-resolved settings* card of the report, and the stage runs the runner of the build mode with coverage. Before, such a service skipped its unit tests and the stage ended orange without a coverage report. With {{autoresolve parameters: false}} the stage skips them as before.
+* *{{javaPath}} of a .NET service*, which the SonarScanner needs, is put on {{PATH}} with the separator of the agent: a semicolon and a backslash on Windows, a colon on Linux.
+* *Test assemblies of SDK projects.* The unit test report also finds the assemblies of {{bin/Release/<target framework>}}, the output folder of an SDK project.
 
 h3. SQL and PL/SQL with Liquibase (single-module and multi-module)
 
@@ -4364,6 +4406,17 @@ pipeline {
 {{initialize()}} reads {{devsecops_config.yaml}}, else {{config.yaml}}, of the workspace, so the {{checkout scm}} comes first, and builds the services of the {{PROJECT_NAMES}} or {{PROJECT_NAME}} environment variable or, without those, every service of the file. To name the services and the variant of the report, call {{devSecOpsApi.configure('<variant>', [projectNames: 'my-app', agentNames: ['linux-agent']])}} before {{pipeline {}}}, as the entry points do; {{agentNames}} is then required, and {{securityPipeline}} names the security job of an extended run.
 
 The tool environment variables such as {{APPSCAN_SERVER_URL}} or the proxy settings are set by {{initialize()}}: a value already in the environment wins, then {{platform.environment}} of the bundled defaults, then the library's own default, so the {{environment}} block above is needed only when you want different values.
+
+h3. A pipeline of your own from the code to the higher test environment
+
+{{examples/CustomPipelineWithoutPortal/Jenkinsfile}} is a whole pipeline that a team writes itself with {{devSecOpsApi}} and {{devSecOpsSteps}}: the sources, the build, a stage of the team, the static analysis, the snapshot, the lower test region, the tests and DAST, the release and the higher test region. {{docs/INTEGRATION_GUIDE.md}} shows the file with a diagram and explains each call; {{test/sandbox/OwnPipelineScenarios.groovy}} runs it as it is.
+
+* {{devSecOpsApi.validateConfig('<variant>', CONFIG)}} and {{devSecOpsApi.configure('<variant>', CONFIG)}} come once, before {{pipeline {}}}; {{devSecOpsApi.pipelineConfig().agentNames}} gives the agents for the build parameter {{AGENT_NAME}}.
+* Every stage body is {{devSecOpsSteps.<step>(devSecOpsApi)}}. {{monitorSources}} comes first, because it reads the settings of the services.
+* {{staticAnalysis}} runs the unit tests, the dependency scan, SAST and SonarQube, and {{dynamicAnalysis}} the regression, smoke and performance tests and DAST, one after another or at the same time as {{staticAnalysis.parallel}} and {{dynamicAnalysis.parallel}} of the services say. The single steps are for a pipeline with a stage of the team between them.
+* The release and the higher test region deployment need the release gate in their {{when}}: {{devSecOpsApi.releaseAllowed('<stage name of the library>')}}. {{devSecOpsSteps.nexusReleaseDelivery}} and {{devSecOpsSteps.higherEnvironmentDeployment}} do not ask the gate themselves.
+* {{devSecOpsApi.finishPipeline(type: '<type>')}} in {{post { always }}} writes the report, {{release-gate.json}} and the metrics.
+* The release gate of such a pipeline judges the stages that ran. It does not report a step that the Jenkinsfile leaves out, so the steps of the pipeline type, listed in the integration guide, are the standard of the pipeline and not a check.
 
 h3. Complete method reference
 
@@ -5100,6 +5153,18 @@ h3. "[SAST] <service>: build tool <tool> - the scan has no compile step, the IRX
 
 Not an error. On a Linux or macOS agent, while {{asoc.doCompile}} is not {{false}}, the SAST stage compiles a Gradle, Android, Maven or .NET service before its IRX archive and runs the Liquibase command of a Liquibase service when one is set. An npm, pip, iOS or Flutter service has nothing to compile there: its IRX archive is prepared from the sources, as with {{asoc.doCompile: false}}, and no Gradle, Maven or Liquibase step runs for it, also with {{asoc.gradle}}, {{asoc.maven}}, {{asoc.liquibase}} or {{build.liquibase}}. {{asoc.doCompile}} can stay at its default; the build of the service runs in the Build artifact stage as before.
 
+h3. "[WARN] <tool> was not found on this agent, neither on PATH nor in the usual folders"
+
+A .NET tool ({{dotnet}}, {{MSBuild.exe}}, {{nuget.exe}}, {{vstest.console.exe}}, ...) is not on {{PATH}} of the agent, not in a usual folder and not in a Visual Studio installation, so the command runs by the name of the tool and fails when the agent does not know it. Set the folder of the tool, or its file, in {{build.dotnet.<tool>Path}} of the service or in {{tools.dotnet.<tool>Path}} of the library defaults, see [Supported Build Tools|#ch19], *C# and .NET: where the build tools are found*.
+
+h3. "[WARN] build.dotnet.<tool>Path '<path>' was not found on this agent. Falling back to ..."
+
+The path of the service, or of the library defaults, names a folder or file that this agent does not have. The build goes on with the next place of the lookup, which the line names. Correct the path, or remove it when the tool the agent has is the right one.
+
+h3. "[WARN] The .NET build tools could not be looked up on this agent"
+
+The step that asks the agent for its tools failed, for example because PowerShell is not allowed on the agent. The commands then use the names of the tools from {{PATH}}; set the paths of the tools as above when {{PATH}} does not have them.
+
 h3. "JAVA_HOME parameter is not specified"
 
 The project has neither {{javaPath}} nor {{buildToolAutoSetup: true}}, and the agent does not export {{HAS_BUILD_TOOL_INSTALLED=true}}. Add the JDK path of the agent to your project configuration:
@@ -5459,6 +5524,8 @@ h3. What it runs
 |{{test/sandbox/StaticAnalysisScenarios.groovy}}|The switches of the stages at the same time (the environment variable first, then the build parameter {{RUN_IN_PARALLEL}}, then {{staticAnalysis.parallel}} of the services, by default false, one after another), the {{[WARN]}} lines of wrong values and the {{[INFO]}} lines of values equal to the default, the durations and the saved time of the report, the services that share a source folder, the branch state {{PipelineState.fork}}/{{absorb}} and {{recordParallelGroup}}, the Manual Actions vs DevSecOps table ({{ReportViewModel.manualComparison}}, {{BuildUtils.manualEffort}}), the services whose SAST compile differs from their build command ({{asoc.gradle}}, {{asoc.maven}}, {{asoc.dotnet}}), C#/.NET auto-resolve, SonarQube ({{SonarScanner.MSBuild.exe}} / {{dotnet sonarscanner}}) and Windows SAST IRX staging, the order {{PipelineState.settle}} restores, and the removal of the SAST staging copy on Linux and Windows|
 |{{test/sandbox/WindowsStaticScenarios.groovy}}|The static analysis in parallel on a Windows agent: the security and full pipelines with the SAST copy in {{<WORKSPACE_TMP>\dso-sast}}, the SAST compile of a .NET service in the copy with its variables, the text of the copy and removal scripts, each copy failure falling back to the queued order with its reason, the compile overrides, both opt-outs, the workspace turns of Nexus IQ and SonarQube in two branch orders with their waits in the report, a failed unit test branch, a copy that cannot be removed, a relative {{appscanPath}} in the copy, the hardened IRX staging, the default order one after another, the build parameter {{RUN_IN_PARALLEL}} and the dynamic group in parallel|
 |{{test/sandbox/SastCompileScenarios.groovy}}|The SAST compile of each build tool on a Linux agent: an Android service compiles as a Gradle one with {{asoc.gradle}}, else {{build.gradle}}, and then runs the Liquibase SAST step of {{asoc.liquibase}}, else {{build.liquibase}}; an npm, pip, iOS or Flutter service, also named by an alias, prepares its IRX archive from the sources with one {{[SAST]}} line and no Gradle, Maven or Liquibase step; {{asoc.doCompile: false}}, the Gradle, Maven, Liquibase, SQL and .NET services and the Windows agent run as before; {{BuildUtils.sastCompiles}}, and {{nodeBuildNeeded}} and {{sastCompileOverrides}}, which answer as before; the SAST scanning pipeline with these services, also with their Node.js builds, and the security pipeline with the SAST copy and with a copy that fails|
+|{{test/sandbox/DotnetScenarios.groovy}}|The build, the unit tests, the SonarQube analysis and the NuGet push of a .NET service on fake Windows and Linux agents: a tool path as a folder and as a file, the fallback from the path of the service to {{tools.dotnet}} of the library defaults and to the tool of the agent with a {{[WARN]}} line for each attempt, the {{[INFO]}} line of a path equal to the default, MSBuild and VSTest found in a Visual Studio installation, the restore by MSBuild on an agent without {{nuget.exe}}, {{DOTNET_ROOT}} and {{PATH}} of each step, the agent asked once in a build, and the unit tests of a service without a {{tests.unitTests}} block|
+|{{test/sandbox/OwnPipelineScenarios.groovy}}|{{examples/CustomPipelineWithoutPortal/Jenkinsfile}}, a pipeline that a team writes with {{devSecOpsApi}} and {{devSecOpsSteps}}, run as the file is: the stages in their order with the static analysis and the tests one after another and at the same time, the release and the higher test region with and without {{DEPLOY_HIGHER_ENV}}, the closed release gate with its reason, and the same file in {{docs/INTEGRATION_GUIDE.md}}|
 |{{test/sandbox/PullRequestDecorationScenarios.groovy}}|The record that {{SecurityPullRequestService}} hands to its {{DecorationRecorder}} for each pull request it decorates: the pull request of the analysed branch, the GoldenFix pull request or {{security-static-<service>}} and {{security-dast-<service>}}, found open or created by the library; a record only for a decoration that added a comment or created its pull request, also over two services and in a second run; the cuts of the texts, the first 200 findings, the repository address without user name and password, a recorder that fails, an abort, and a service without a recorder, whose comments and console lines stay the same|
 |{{test/sandbox/PipelineScenarios.groovy}}|The five entry points run end to end under the real sandbox, green and orange, the Nexus IQ GoldenFix pipeline also with a failing build, including the report, the release gate, the metrics, the deployments and the GoldenFix pull request of the Nexus IQ GoldenFix pipeline, and match their golden runs. Every run reads a repository file: it plants {{devsecops_config.yaml}} or {{config.yaml}} in the workspace, takes the defaults of the run as the bundled resource and gives the entry point {{projectNames}}, {{agentNames}} and, for the extended pipeline, {{securityPipeline}}; the runs cover both file names, both files at once, a Jenkinsfile without {{projectNames}} and another {{appId}} in a {{config.yaml}} that is not read. The eleven golden runs of the first four entry points, recorded at release b815d55, are unchanged byte for byte and are compared after declared rules for what this release adds: the run-state file {{pipeline-config.yaml}}, the {{build_evidence}} and unit {{test_execution}} points, the InfluxDB line count, the settings line of the report header and {{config_file}}. The golden runs of the Nexus IQ GoldenFix pipeline (green, orange, build failure, the shared catalog run of two services) were recorded again for this branch; before they were committed, a one-off comparison proved that each new file equals the file recorded on {{main}} with the steps and lines of the key read removed and the lines that name the settings file added. Runs without a golden file check single features, among them the Node.js build in the full, SAST, Nexus IQ GoldenFix and extended pipelines. The base runs leave {{staticAnalysis.parallel}} and {{dynamicAnalysis.parallel}} unset, the default, so they keep the order of the golden runs, run no parallel branch and mark no parallel block in the report. Twins of the green and orange full, security and extended runs set both to true in the defaults of the run, run their stages at the same time, show each of them as a stage of its own inside the stage of its group, mark the parallel blocks in the report and give the release gate, the metrics and the report of their golden file and its steps in another order, which the orange full twin also pins in {{full-pipeline-orange-parallel-stages.txt}}; focused runs cover the failed copy of the workspace, the compile fallback, the environment override, the build parameter {{RUN_IN_PARALLEL}}, a service that asks for the parallel run and one that refuses it, a wrong value, a SAST failure before and after its scans are queued, SonarQube waiting for the unit tests, GoldenFix and the AppScan settings per service. Every run checks the Manual actions vs DevSecOps Automated Actions table against the stage results of its log. The extended pipeline runs its steps in their order, the tests one after another by default and in parallel when the build asks for it, deploys nothing to QC without the tick of {{DEPLOY_HIGHER_ENV}}, and blocks the release and the QC deployment when the security build left no {{release-gate.json}} or an unreadable one.|
 |{{test/sandbox/DatabaseUnitScenarios.groovy}}, {{test/sandbox/DatabaseScenarios.groovy}}|The settings, parsers, static checks and scripts of the database block, and the three repository layouts of [Integration Guide: SQL and PL/SQL with Liquibase|#ch14] in the five pipelines with fake Liquibase and utPLSQL output, pinned by {{test/sandbox/golden/database-*.txt}}; a Liquibase service without a database block, and the examples of the chapter compared with {{test/fixtures/database}}|

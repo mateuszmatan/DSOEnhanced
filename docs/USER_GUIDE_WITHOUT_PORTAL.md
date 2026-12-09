@@ -94,6 +94,8 @@ devSecOpsPipeline(
 )
 ```
 
+[The integration guide](INTEGRATION_GUIDE.html) has a tutorial for the first service and a diagram of each pipeline, stage by stage.
+
 ### Available Pipeline Entry Points:
 - `devSecOpsPipeline`: Complete delivery pipeline (Build, Unit Tests, SAST, DAST, SonarQube, Nexus IQ, Delivery, Deployment).
 - `devSecOpsSecurityPipeline`: Fast security validation (Build, Unit Tests, SAST, SonarQube, Nexus IQ, Snapshot Delivery).
@@ -102,7 +104,7 @@ devSecOpsPipeline(
 - `devSecOpsNexusIqGoldenFixPipeline`: Dedicated automated dependency scan and GoldenFix remediation pipeline.
 
 ### A Pipeline of Your Own Design:
-- When none of the five fits, a custom `Jenkinsfile` calls `devSecOpsApi` and `devSecOpsSteps` stage by stage; chapter 21 of the library documentation (`documentation.html`) describes them.
+- When none of the five fits, a custom `Jenkinsfile` calls `devSecOpsApi` and `devSecOpsSteps` stage by stage. [The integration guide](INTEGRATION_GUIDE.html) shows a whole such pipeline, from the code to the higher test environment, with a diagram and the list of the calls that are required; the file is `examples/CustomPipelineWithoutPortal/Jenkinsfile`, and chapter 21 of the library documentation (`documentation.html`) describes every method.
 - `devSecOpsStepApi`, whose calls carry a pipeline key that is checked in OneView before every step and take `failPipelineIfStepFail`, belongs to the version with the portal; see chapter 19 of `docs/USER_GUIDE_PORTAL.md`. This branch reads no pipeline key and has no `devSecOpsStepApi`.
 
 ---
@@ -171,6 +173,9 @@ The pipeline supports all enterprise programming languages and build tools (with
   - **Unit Test Runners (`tests.unitTests.dotnet.runner`, default `'auto'`):** `'auto'`, `'dotnet'` (`dotnet test`), `'vstest'` (`vstest.console.exe`), `'mstest'` (`MSTest.exe`), `'nunit'` (`nunit3-console.exe`), `'xunit'` (`xunit.console.exe`), `'hybrid'`.
   - **Coverage Tools (`tests.unitTests.dotnet.coverageTool`, default `'auto'`):** `'auto'`, `'coverlet'` / `'xplat'` (`XPlat Code Coverage` in OpenCover format, the default for `dotnet test`, read by the report and by SonarQube), `'cobertura'` (Cobertura XML, counted by the report but not imported by SonarQube for C#, so a `[WARN]` is logged), `'opencover'` (`OpenCover.Console.exe`), `'dotcover'` (`dotCover.exe`), `'none'`.
   - **Invalid Parameter Handling:** any invalid `buildTool`, `mode`, `useDotnetCli`, `runner`, or `coverageTool` logs a `[WARN]` message and falls back to the auto-detected value.
+  - **Build Tools and Their Paths (since 2026-12-09):** `dotnet`, `MSBuild.exe`, `nuget.exe`, `vstest.console.exe`, `MSTest.exe`, `nunit3-console.exe`, `xunit.console.exe`, `OpenCover.Console.exe`, `dotCover.exe` and `SonarScanner.MSBuild.exe` are looked for in this order: the path of the step (for example `tests.unitTests.dotnet.vstestPath`), the path of the service (`build.dotnet.dotnetPath`, `msbuildPath`, `nugetPath`, `vstestPath`, `mstestPath`, `nunitPath`, `xunitPath`, `opencoverPath`, `dotcoverPath`, `sonarScannerPath`), the path for every service (`tools.dotnet.<tool>Path` of `defaults.yaml` of the library), then the agent: `PATH`, the usual folders and, on Windows, the Visual Studio installations. A path is the folder of the tool or its file and may start with a variable of the agent (`%ProgramFiles%\dotnet`). A path that is not on the agent falls back to the next place with a `[WARN]` line for each attempt; a path that equals the default gets an `[INFO]` line that it can be removed. Most services need no path. See [chapter 8 of the integration guide](INTEGRATION_GUIDE.html#8-c-and-net-services-the-build-tools-and-their-paths).
+  - **Unit Tests Without a Setting (since 2026-12-09):** a .NET service with nothing under `tests.unitTests` runs its unit tests with the runner of its build mode and with coverage. Before, the stage skipped them. With `autoresolve parameters: false` it skips them as before.
+  - **Agents Without `nuget.exe`:** the MSBuild build restores the packages itself (`/restore /p:RestorePackagesConfig=true`) and says so in the console.
 - **Flutter / Dart & iOS / Swift:**
   - Mobile, web, and desktop packaging with LCOV test coverage and SonarQube analysis.
 

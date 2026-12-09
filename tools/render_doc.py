@@ -225,6 +225,15 @@ li {
 .badge-keyless  { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
 
 /* Tables */
+.doc-card img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 16px 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
 .table-wrapper {
   overflow-x: auto;
   margin: 16px 0 24px;
@@ -361,7 +370,7 @@ pre code {
 }
 """
 
-def render_markdown_to_html(md_path, html_path, title, subtitle):
+def render_markdown_to_html(md_path, html_path, title, subtitle, audience='Non-Technical User Guide'):
     raw_md = Path(md_path).read_text(encoding="utf-8")
 
     toc_items = []
@@ -432,7 +441,7 @@ def render_markdown_to_html(md_path, html_path, title, subtitle):
           <div class="doc-meta">
             <span class="meta-chip">Brown Brothers Harriman</span>
             <span class="meta-chip">DevSecOps Shared Library</span>
-            <span class="meta-chip">Non-Technical User Guide</span>
+            <span class="meta-chip">{html.escape(audience)}</span>
             <span class="meta-chip">Enterprise Standard</span>
           </div>
         </header>
@@ -455,6 +464,6 @@ def render_markdown_to_html(md_path, html_path, title, subtitle):
 
 if __name__ == '__main__':
     if len(sys.argv) < 5:
-        print("Usage: render_doc.py <input.md> <output.html> <title> <subtitle>")
+        print("Usage: render_doc.py <input.md> <output.html> <title> <subtitle> [<audience>]")
         sys.exit(1)
-    render_markdown_to_html(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
+    render_markdown_to_html(*sys.argv[1:6])

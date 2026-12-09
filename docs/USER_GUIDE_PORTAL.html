@@ -223,6 +223,15 @@ li {
 .badge-keyless  { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
 
 /* Tables */
+.doc-card img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 16px 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
 .table-wrapper {
   overflow-x: auto;
   margin: 16px 0 24px;
@@ -380,6 +389,7 @@ pre code {
 <li><a href='#1-multi-service-within-one-product' style='padding-left: 20px; font-size: 0.8rem;'><span style='color:#94a3b8;font-weight:600;'>1.</span> Multi-Service within One Product</a></li>
 <li><a href='#2-multi-module-single-service' style='padding-left: 20px; font-size: 0.8rem;'><span style='color:#94a3b8;font-weight:600;'>2.</span> Multi-Module Single Service</a></li>
 <li><a href='#5-supported-languages-build-tools-and-frameworks' ><span style='color:#94a3b8;font-weight:600;'>5.</span> Supported Languages, Build Tools, and Frameworks</a></li>
+<li><a href='#net-build-tools-and-their-paths' style='padding-left: 20px; font-size: 0.8rem;'><span style='color:#94a3b8;font-weight:600;'>.NET</span> NET Build Tools and Their Paths:</a></li>
 <li><a href='#plugins-from-the-bbh-nexus' style='padding-left: 20px; font-size: 0.8rem;'>Plugins from the BBH Nexus:</a></li>
 <li><a href='#sql-and-plsql-with-a-database-block' style='padding-left: 20px; font-size: 0.8rem;'>SQL and PL/SQL with a database block:</a></li>
 <li><a href='#npm-pip-android-and-ios-in-the-portal' style='padding-left: 20px; font-size: 0.8rem;'>npm, pip, Android and iOS in the Portal:</a></li>
@@ -830,11 +840,19 @@ Designed for non-technical users, Product Owners, business analysts, and enginee
 <tr>
 <td><strong>C# / F# / VB.NET (.NET Framework)</strong></td>
 <td><em>C# / .NET Framework (MSBuild)</em> (<code>buildTool: msbuild</code>): always <code>MSBuild.exe</code> + <code>NuGet.exe</code></td>
-<td><code>NuGet.exe restore</code> + <code>MSBuild.exe /t:Build</code>, tests with <code>vstest.console.exe</code> once a unit test setting such as <em>Test results</em> is set (without one the unit tests are skipped)</td>
+<td><code>NuGet.exe restore</code> + <code>MSBuild.exe /t:Build</code>, tests with <code>vstest.console.exe</code>, also for a service without a unit test setting</td>
 <td>Classic .NET Framework 4.x services (<code>packages.config</code>, projects without an <code>Sdk</code> attribute) on Windows agents</td>
 </tr>
 </tbody>
 </table></div>
+<h3 id="net-build-tools-and-their-paths">.NET Build Tools and Their Paths:</h3>
+<ul>
+<li>The build, the unit tests, the SonarQube analysis and the NuGet delivery of a C# / .NET service run the tools of the Jenkins agent. A service names the folder of a tool, or its file, in <strong>.NET build tools</strong> (<code>build.dotnet</code>), in the Advanced settings of the section Build: <em>.NET SDK</em> (<code>dotnetPath</code>), <em>MSBuild</em> (<code>msbuildPath</code>), <em>NuGet</em> (<code>nugetPath</code>), <em>VSTest</em> (<code>vstestPath</code>), <em>MSTest</em> (<code>mstestPath</code>), <em>NUnit console</em> (<code>nunitPath</code>), <em>xUnit console</em> (<code>xunitPath</code>), <em>OpenCover</em> (<code>opencoverPath</code>), <em>dotCover</em> (<code>dotcoverPath</code>) and <em>SonarScanner for .NET Framework</em> (<code>sonarScannerPath</code>). The fields show for the build tools C# / .NET and C# / .NET Framework (MSBuild).</li>
+<li>The DevSecOps team sets the same ten paths for every service under Admin, Library defaults, <strong>.NET build tools</strong> (<code>tools.dotnet</code>); the service form shows such a path as the hint <em>Library default</em> under its field.</li>
+<li>A path is an absolute folder or file, such as <code>C:\Program Files\dotnet</code>, <code>/usr/lib64/dotnet</code> or a network share, or starts with a variable of the agent (<code>%ProgramFiles%\dotnet</code>, <code>$DOTNET_ROOT</code>), without quotes. Left empty everywhere, the library finds the tool on the agent: on <code>PATH</code>, in the usual folders and, on Windows, in the Visual Studio installations.</li>
+<li>A path that is not on the agent is not an error: the library falls back to the Library default, then to the tool of the agent, with a <code>[WARN]</code> line for each attempt, and a path that equals the default gets an <code>[INFO]</code> line that it can be removed. See <a href="INTEGRATION_GUIDE.html#8-c-and-net-services-the-build-tools-and-their-paths">chapter 8 of the integration guide</a>.</li>
+<li>A C# / .NET service runs its unit tests also when it sets no unit test setting; before 2026-12-09 the Unit tests stage skipped them.</li>
+</ul>
 <h3 id="plugins-from-the-bbh-nexus">Plugins from the BBH Nexus:</h3>
 <ul>
 <li>When a Gradle or Maven step (build, unit tests, SonarQube, SAST compile) fails because a plugin is not in the repositories of the build, the step runs once more with the plugin repository of the BBH Nexus: <em>Gradle plugin repository</em> and <em>Maven plugin repository</em> of the Library defaults of OneView (<code>pluginRepositories</code>). The console says which plugins came from it and where to add the repository; unticking <em>Retry a Gradle or Maven step with these repositories when a plugin is missing</em> switches the retry off.</li>
@@ -1541,6 +1559,7 @@ Provide <strong>either</strong> direct badge token OR Jenkins credentials ID. Do
 </ul>
 <hr />
 <h2 id="19-a-pipeline-of-your-own-design-devsecopsstepapi">19. A Pipeline of Your Own Design: devSecOpsStepApi</h2>
+<p><a href="INTEGRATION_GUIDE.html">The integration guide</a> shows this chapter as a diagram, a pipeline of a team before and after the DevSecOps calls from the code to the higher test environment, next to the diagrams of the five pipelines of the library and a tutorial for the first service.</p>
 <p>The five pipelines of the library run their stages in a fixed order. A team that needs stages of its own between them, another order, or, where OneView allows it, only some of the stages writes its own <code>pipeline {}</code> and calls the steps of the library through <code>devSecOpsStepApi</code>. It belongs to the version with the portal (<code>main</code> branch): every call carries the pipeline key, and OneView is asked before every step.</p>
 <pre><code class="language-groovy">@Library('DevSecOpsJenkinsLibrary') _
 
