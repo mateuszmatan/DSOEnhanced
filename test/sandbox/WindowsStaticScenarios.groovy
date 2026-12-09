@@ -14,6 +14,7 @@ String NIQ = 'Dependencies scan (Nexus IQ)'
 String SAST = 'SAST - Static Application Security Tests - HCL AppScan'
 String SONAR = 'SCA (SonarQube)'
 String STATIC = 'Static analysis'
+String STATIC_STAGE = 'Static analysis (in parallel)'
 String DYNAMIC = 'Dynamic analysis'
 String REGRESSION = 'Regression tests (>60% user stories coverage)'
 String SMOKE = 'Smoke tests'
@@ -58,7 +59,7 @@ String COPY = TMP + '\\dso-sast'
 String copyLabel = 'Copy the workspace for the SAST compile and scan'
 String removeLabel = 'Remove the SAST copy of the workspace'
 String stagingLabel = 'Remove the SAST staging folder'
-String defaultLine = '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (staticAnalysis.parallel: true, the default)'
+String defaultLine = '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (defaults.staticAnalysis.parallel: true)'
 String copyLine = "[STATIC] SAST compiles and prepares its scans in a copy of the workspace (${COPY}) at the same time as the other stages; on this Windows agent Unit tests, Nexus IQ and SonarQube take turns on the workspace, as a build there locks and rewrites the files Nexus IQ scans".toString()
 String oldLine = '[STATIC] Windows agent: Unit tests, Nexus IQ, SAST and SonarQube run one after another, as the SAST staging of Windows uses the workspace'
 String orderLine = '[STATIC] SAST queues the scan of every service first; Unit tests, Nexus IQ and SonarQube then run one after another while AppScan scans, and SAST reads the results last'
@@ -95,7 +96,8 @@ Closure runWindows = { Map spec ->
     }
     Map r = ScenarioRunner.runPipeline(full, context)
     FakeScript j = r.j as FakeScript
-    r.log = j.log
+    r.log = j.log.findAll { !it.startsWith('[OIS] ') }
+    r.oisLog = j.log.findAll { it.startsWith('[OIS] ') }
     r.calls = j.calls
     r.staticLog = j.log.findAll { it.startsWith('[STATIC]') || it.startsWith('[WARN] [STATIC]') || it.startsWith('[INFO] [STATIC]') || it.startsWith("[PARALLEL] ${STATIC}") }
     r.executed = r.var.executedStages
@@ -108,7 +110,7 @@ Closure stageResult = { Map r, String stage ->
     int at = log.indexOf("[STAGE]  ${stage}".toString())
     at < 0 ? '' : log[at + 1]
 }
-List<String> securityStages = ['Monitor source changes (download sources)', 'Build artifact', STATIC, 'Nexus delivery (Static analysis passed)']
+List<String> securityStages = ['Monitor source changes (download sources)', 'Build artifact', STATIC_STAGE, 'Nexus delivery (Static analysis passed)']
 
 Map byDefault = runWindows([:])
 List<String> defaultCalls = byDefault.calls as List<String>
@@ -118,7 +120,7 @@ int copyEnvAt = defaultCalls.indexOf(copyEnv)
 int removeAt = indexOf(defaultCalls) { String c -> c.startsWith("powershell [${removeLabel}] ".toString()) }
 List prepared = defaultCalls.findIndexValues { it.contains('& ') && it.contains(' prepare -s thorough') }
 List queued = defaultCalls.findIndexValues { it.contains('/api/v4/FileUpload') || it.endsWith('/api/v4/Scans/Sast"') }
-check('Windows agent, by default: the static analysis runs in parallel as on Linux, SAST prepares the IRX of both services, uploads them and queues their scans in a robocopy copy outside the workspace, and the copy is removed once, after the last upload and queued scan',
+check('Windows agent, staticAnalysis.parallel true in the defaults: the static analysis runs in parallel as on Linux, SAST prepares the IRX of both services, uploads them and queues their scans in a robocopy copy outside the workspace, and the copy is removed once, after the last upload and queued scan',
         byDefault.crash == '' && byDefault.executed == securityStages && byDefault.stageFailures == []
                 && byDefault.staticLog == [defaultLine, copyLine, groupLine] + ((byDefault.log as List<String>).findAll { it.startsWith("[PARALLEL] ${STATIC}: one after another ") })
                 && !(byDefault.log as List<String>).contains(oldLine)
@@ -136,6 +138,7 @@ check('Windows agent, by default: the static analysis runs in parallel as on Lin
                 && !defaultCalls.any { it.contains('build-server shutdown') }
                 && !defaultCalls.any { it.startsWith("powershell [${stagingLabel}]".toString()) }
                 && !(byDefault.log as List<String>).any { it.contains('Windows agent:') }
+                && byDefault.oisLog == ['[OIS] Windows agent: the credentials are read from the Jenkins credentials, as the lookup in OIS runs on Linux agents']
                 && (byDefault.log as List<String>).findAll { it.startsWith('[RESULT] ') }.every { it in ['[RESULT] PASS', '[RESULT] NOT_REQUIRED'] },
         [crash: byDefault.crash, failures: byDefault.stageFailures, staticLog: byDefault.staticLog, copyAt: copyAt, groupAt: groupAt, copyEnvAt: copyEnvAt, removeAt: removeAt,
          prepared: prepared, queued: queued])
@@ -265,7 +268,9 @@ check('Windows agent, a service with asoc compile overrides and a failed copy: t
 
 Map envOff = runWindows([buildNumber: 421, env: [DSO_STATIC_ANALYSIS_PARALLEL: 'false']])
 Map keyOff = runWindows([buildNumber: 422, configure: { Map projects -> (projects['backend-api'] as Map).staticAnalysis = [parallel: false] }])
-Map envOn = runWindows([buildNumber: 423, env: [DSO_STATIC_ANALYSIS_PARALLEL: 'true']])
+Map envOn = runWindows([buildNumber: 423, parallel: false, env: [DSO_STATIC_ANALYSIS_PARALLEL: 'true']])
+Map notAsked = runWindows([buildNumber: 424, parallel: false])
+Map asked = runWindows([buildNumber: 425, parallel: false, params: [RUN_IN_PARALLEL: true]])
 Closure sequentialRun = { Map r ->
     List<String> log = r.log as List<String>
     List<String> calls = r.calls as List<String>
@@ -275,14 +280,19 @@ Closure sequentialRun = { Map r ->
             && log.indexOf("[STAGE]  ${SAST}".toString()) < log.indexOf("[STAGE]  ${SONAR}".toString())
             && !log.any { it.contains('Windows agent:') })
 }
-check('Windows agent, DSO_STATIC_ANALYSIS_PARALLEL=false or staticAnalysis.parallel: false: the order one after another with the lines of Linux and no turn waits; DSO_STATIC_ANALYSIS_PARALLEL=true is the default again, so the [INFO] line that it can be removed is true on Windows too',
+check('Windows agent, DSO_STATIC_ANALYSIS_PARALLEL=false, staticAnalysis.parallel: false or no setting at all, the default: the order one after another with the lines of Linux and no turn waits; ' +
+        'DSO_STATIC_ANALYSIS_PARALLEL=true or the ticked build parameter RUN_IN_PARALLEL runs the four stages at the same time with the SAST copy, on Windows too',
         sequentialRun(envOff) && envOff.staticLog == [sequentialLine]
                 && sequentialRun(keyOff) && keyOff.staticLog == ['[STATIC] backend-api: staticAnalysis.parallel: false - Unit tests, Nexus IQ, SAST and SonarQube run one after another']
+                && sequentialRun(notAsked) && !(notAsked.executed as List).contains(STATIC_STAGE)
+                && notAsked.staticLog == ['[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time']
                 && envOn.crash == '' && envOn.stageFailures == []
-                && envOn.staticLog.take(3) == ['[INFO] [STATIC] DSO_STATIC_ANALYSIS_PARALLEL=true equals the default staticAnalysis.parallel: true - the variable can be removed',
-                                               '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (DSO_STATIC_ANALYSIS_PARALLEL=true)', copyLine]
-                && (envOn.calls as List<String>).contains('parallel 4'),
-        [envOff.staticLog, keyOff.staticLog, envOn.staticLog])
+                && envOn.staticLog.take(2) == ['[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (DSO_STATIC_ANALYSIS_PARALLEL=true)', copyLine]
+                && (envOn.calls as List<String>).contains('parallel 4')
+                && asked.crash == '' && asked.stageFailures == [] && (asked.executed as List).contains(STATIC_STAGE)
+                && asked.staticLog.take(2) == ['[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (the build parameter RUN_IN_PARALLEL is ticked)', copyLine]
+                && (asked.calls as List<String>).contains('parallel 4'),
+        [envOff.staticLog, keyOff.staticLog, notAsked.staticLog, envOn.staticLog, asked.staticLog])
 
 Map turns = runWindows([buildNumber: 430, order: [SONAR, NIQ]])
 List<String> turnLog = turns.log as List<String>
@@ -339,7 +349,7 @@ Map failedUnit = runWindows([buildNumber: 431, order: [SONAR, NIQ], waitSleepMs:
                                  null
                              }])
 check('Windows agent, a failed Unit tests branch counts as ended: Nexus IQ and SonarQube take their turn and run, nothing waits forever',
-        failedUnit.crash == '' && (failedUnit.stageFailures as List).size() == 1 && (failedUnit.stageFailures as List)[0].toString().startsWith("${STATIC}: ".toString())
+        failedUnit.crash == '' && (failedUnit.stageFailures as List).size() == 1 && (failedUnit.stageFailures as List)[0].toString().startsWith("${STATIC_STAGE}: ".toString())
                 && stageResult(failedUnit, UNIT) == '[RESULT] FAIL' && stageResult(failedUnit, NIQ) == '[RESULT] PASS' && stageResult(failedUnit, SONAR) == '[RESULT] PASS'
                 && stageResult(failedUnit, SAST) == '[RESULT] PASS'
                 && (failedUnit.log as List<String>).count { it.contains('Windows agent:') && it.contains('starts after waiting') } == 2
@@ -481,7 +491,7 @@ List<String> fullLog = fullRun.log as List<String>
 check('Windows agent, the full pipeline: the static and the dynamic group both run in parallel; the dynamic group needs no copy and no turns',
         fullRun.crash == '' && fullRun.stageFailures == []
                 && fullLog.contains(groupLine) && fullLog.contains(copyLine)
-                && fullLog.contains('[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (dynamicAnalysis.parallel: true, the default)')
+                && fullLog.contains('[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (defaults.dynamicAnalysis.parallel: true)')
                 && fullLog.contains("[PARALLEL] ${DYNAMIC}: ${REGRESSION}, ${SMOKE}, ${PERFORMANCE}, ${DAST} run at the same time".toString())
                 && (fullRun.calls as List<String>).count { it == 'parallel 4' } == 2
                 && !fullLog.any { it.contains('Windows agent:') && !it.contains(NIQ) && !it.contains(SONAR) },
@@ -493,17 +503,18 @@ if (withOneView) {
     List<String> tickedCalls = ticked.calls as List<String>
     int readAt = indexOf(tickedCalls) { String c -> c.startsWith('sh [Read the configuration from OneView] ') }
     int tickedCopyAt = indexOf(tickedCalls) { String c -> c.startsWith("powershell [${copyLabel}] ".toString()) }
-    check('Windows agent, a run with a pipeline key: OneView is read on the Linux agent of ONEVIEW_AGENT, and with the Library defaults checkbox ticked, the default, the static analysis runs in parallel with the SAST copy and the turns, as without a key',
-            ticked.crash == '' && ticked.stageFailures == [] && (ticked.executed as List).contains(STATIC)
+    check('Windows agent, a run with a pipeline key: OneView is read on the Linux agent of ONEVIEW_AGENT, and with the Library defaults checkbox ticked the static analysis runs in parallel with the SAST copy and the turns, as without a key',
+            ticked.crash == '' && ticked.stageFailures == [] && (ticked.executed as List).contains(STATIC_STAGE)
                     && tickedCalls.indexOf('node oneview-agent') >= 0 && tickedCalls.indexOf('node oneview-agent') < readAt && readAt < tickedCopyAt
-                    && (ticked.staticLog as List)[0] == defaultLine && (ticked.staticLog as List).contains(copyLine) && (ticked.staticLog as List).contains(groupLine),
+                    && (ticked.staticLog as List)[0] == '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (The Library defaults of OneView set staticAnalysis.parallel: true)'
+                    && (ticked.staticLog as List).contains(copyLine) && (ticked.staticLog as List).contains(groupLine),
             [ticked.crash, ticked.stageFailures, ticked.executed, ticked.staticLog, readAt, tickedCopyAt])
-    Map unticked = runWindows(keyed + [buildNumber: 481, parallel: false])
+    Map unticked = runWindows(keyed + [buildNumber: 481, parallel: false, defaults: { Map d -> d.staticAnalysis = [parallel: false]; d.dynamicAnalysis = [parallel: false] }])
     List<String> untickedCalls = unticked.calls as List<String>
-    check('Windows agent, a run with a pipeline key and the Library defaults checkbox unticked: Unit tests, Nexus IQ, SAST and SonarQube run one after another, without the SAST copy and without turns',
-            unticked.crash == '' && unticked.stageFailures == [] && !(unticked.executed as List).contains(STATIC)
+    check('Windows agent, a run with a pipeline key and the Library defaults checkbox unticked, the default: Unit tests, Nexus IQ, SAST and SonarQube run one after another, without the SAST copy and without turns, and the console names the parameter and the checkbox that change it',
+            unticked.crash == '' && unticked.stageFailures == [] && !(unticked.executed as List).contains(STATIC_STAGE)
                     && (unticked.executed as List).containsAll([UNIT, NIQ, SAST, SONAR])
-                    && unticked.staticLog == ['[STATIC] The Library defaults of OneView set staticAnalysis.parallel: false - Unit tests, Nexus IQ, SAST and SonarQube run one after another']
+                    && unticked.staticLog == ['[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel in the Library defaults of OneView runs them at the same time']
                     && !untickedCalls.any { it.startsWith("powershell [${copyLabel}] ".toString()) }
                     && !(unticked.log as List<String>).any { it.contains('Windows agent:') },
             [unticked.crash, unticked.stageFailures, unticked.executed, unticked.staticLog])

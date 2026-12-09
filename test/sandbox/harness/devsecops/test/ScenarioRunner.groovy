@@ -25,9 +25,9 @@ class ScenarioRunner {
         Map projects = yaml.load(configText) as Map
         if (spec.coverageMinLine) (((defaults.defaults as Map).coverage as Map)).minLine = spec.coverageMinLine
         if (spec.defaults) (spec.defaults as Closure).call(defaults.defaults as Map)
-        if (!spec.parallel) {
-            (defaults.defaults as Map).staticAnalysis = [parallel: false]
-            (defaults.defaults as Map).dynamicAnalysis = [parallel: false]
+        if (spec.parallel) {
+            (defaults.defaults as Map).staticAnalysis = [parallel: true]
+            (defaults.defaults as Map).dynamicAnalysis = [parallel: true]
         }
         if (spec.dastDisabledFor) (((projects.projects as Map)[spec.dastDisabledFor] as Map).dast as Map).enabled = false
         if (spec.mavenVmDelivery) {
@@ -249,7 +249,9 @@ class ScenarioRunner {
                 rule('pull request decoration logs what it did', /(?m)^(\[error\] \[HTTP\] Bitbucket: (find open pull request|comments of pull request)|\[SECURITY-PR\]|\[DAST-PR\]).*\n/, ''),
                 rule('SAST reads the findings and their recommended fix from the AppScan API after the reports', /(?m)^sh set \+x\ncurl [^\n]*\/api\/v4\/Issues\/[^\n]*\n/, ''),
                 rule('pull request decoration reads the files a pull request changes and warns when it cannot', /(?m)^(\[error\] \[HTTP\] Bitbucket: files changed in pull request|\[WARN\] \[SECURITY-PR\]).*\n/, ''),
-                rule('SAST logs what it read from the AppScan API', /(?m)^(\[WARN\] )?\[SAST\] [^\n]*(read from the AppScan API|AppScan API Issues\/|from the AppScan API \()[^\n]*\n/, '')
+                rule('SAST logs what it read from the AppScan API', /(?m)^(\[WARN\] )?\[SAST\] [^\n]*(read from the AppScan API|AppScan API Issues\/|from the AppScan API \()[^\n]*\n/, ''),
+                rule('every credential is looked up in OIS first: the A2A certificate is prepared and the accounts it may retrieve are listed', /(?ms)^sh \[OIS: [^\]\n]*\] .*?\n\n/, ''),
+                rule('the lookup in OIS logs where each credential comes from', /(?m)^(\[WARN\] |\[INFO\] )?\[OIS\] [^\n]*\n/, '')
         ]
     }
 

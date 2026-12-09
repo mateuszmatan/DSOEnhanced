@@ -315,8 +315,37 @@ Map typo = custom(fullMirror(', failPipelineIfStepFails: true'), [name: 'a missp
 check('failPipelineIfStepFail: a misspelt parameter name is not read as the switch - one [WARN] line names it and lists the parameters of the step, and the run goes on with the default',
         !failureOf(typo) && viewOf(typo) == viewOf(plainOrange)
                 && apiLines(typo).contains('[WARN] [API] staticAnalysis: failPipelineIfStepFails is not a parameter of this step and is ignored - ' +
-                'its parameters are pipelineKey, pipelineKeys, failPipelineIfStepFail'),
+                'its parameters are pipelineKey, pipelineKeys, failPipelineIfStepFail, parallel'),
         [failureOf(typo)] + apiLines(typo))
+
+Closure groupLines = { Map r -> logOf(r).findAll { it.startsWith('[STATIC] ') || it.startsWith('[DYNAMIC] ') || it.startsWith('[PARALLEL] ') } }
+String staticDefault = '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel in the Library defaults of OneView runs them at the same time'
+String dynamicDefault = '[DYNAMIC] Regression, Smoke and Performance tests and DAST run one after another, the default - the build parameter RUN_IN_PARALLEL or dynamicAnalysis.parallel in the Library defaults of OneView runs them at the same time'
+Map plainGreen = custom(mirrors.full as String, [name: 'green run without parallel'])
+Map askedInCall = custom(fullMirror(', parallel: true'), [name: 'parallel true in the call of staticAnalysis'])
+Map refusedByVariable = custom(fullMirror(', parallel: true'), [name: 'parallel true against the variable', env: [DSO_STATIC_ANALYSIS_PARALLEL: 'false']])
+Map parallelFalse = custom(fullMirror(', parallel: false'), [name: 'parallel false'])
+Map parallelWrong = custom(fullMirror(", parallel: 'yes'"), [name: 'parallel with a wrong value'])
+check('parallel: without it a pipeline of its own design runs the static and the dynamic group one after another, the default; parallel: true in the call of staticAnalysis() runs ' +
+        'the four static stages at the same time, each as a stage of its own, and leaves the dynamic group to the default; DSO_STATIC_ANALYSIS_PARALLEL=false overrules the call',
+        [plainGreen, askedInCall, refusedByVariable].every { !failureOf(it) }
+                && groupLines(plainGreen) == [staticDefault, dynamicDefault]
+                && groupLines(askedInCall)[0] == '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (parallel: true in the call of devSecOpsStepApi.staticAnalysis)'
+                && groupLines(askedInCall).any { it.startsWith('[PARALLEL] Static analysis: Unit tests, ') } && groupLines(askedInCall).contains(dynamicDefault)
+                && !groupLines(askedInCall).any { it.startsWith('[PARALLEL] Dynamic analysis') }
+                && callsOf(askedInCall).contains('parallel 4') && (askedInCall.j as FakeScript).nestedStages.containsAll([UNIT, NIQ, SAST, SONAR].collect { "${it} > ${it}".toString() })
+                && !callsOf(plainGreen).contains('parallel 4')
+                && groupLines(refusedByVariable)[0] == '[STATIC] DSO_STATIC_ANALYSIS_PARALLEL=false: Unit tests, Nexus IQ, SAST and SonarQube run one after another'
+                && !callsOf(refusedByVariable).contains('parallel 4'),
+        [[plainGreen, askedInCall, refusedByVariable].collect { failureOf(it) }, groupLines(plainGreen), groupLines(askedInCall), groupLines(refusedByVariable),
+         (askedInCall.j as FakeScript).nestedStages])
+check('parallel: false equals the default and gets one [INFO] line, a value that is not true or false gets a [WARN] line, and both runs stay one after another',
+        !failureOf(parallelFalse) && !failureOf(parallelWrong)
+                && apiLines(parallelFalse).contains('[INFO] [API] staticAnalysis: parallel: false equals the default - the parameter can be removed')
+                && apiLines(parallelWrong).contains("[WARN] [API] staticAnalysis: parallel 'yes' is not true or false - the default false is used")
+                && groupLines(parallelFalse) == [staticDefault, dynamicDefault] && groupLines(parallelWrong) == [staticDefault, dynamicDefault]
+                && viewOf(parallelFalse) == viewOf(plainGreen) && viewOf(parallelWrong) == viewOf(plainGreen),
+        [failureOf(parallelFalse), failureOf(parallelWrong), apiLines(parallelFalse), apiLines(parallelWrong), groupLines(parallelFalse), groupLines(parallelWrong)])
 
 Map greenStrict = custom(fullMirror(', failPipelineIfStepFail: true', ', failPipelineIfStepFail: true'), [name: 'failPipelineIfStepFail true, green run'])
 check('failPipelineIfStepFail: true changes nothing in a green run - every stage runs, the build is SUCCESS and the log, the report and the metrics equal those of the run without it',
@@ -539,24 +568,29 @@ check('higherEnvironmentDeployment(): it deploys only when DEPLOY_HIGHER_ENV of 
 File extendedExampleFile = new File(root, 'examples/CustomExtendedPipeline/Jenkinsfile')
 String extendedExampleText = extendedExampleFile.getText('UTF-8')
 Closure extendedExampleRun = { Map spec ->
-    ScenarioRunner.runPipeline([var: 'devSecOpsExtendedPipeline', fail: false, job: 'CertScanner-custom-extended-pipeline', parallel: true, dastDisabledFor: 'backend-api',
+    ScenarioRunner.runPipeline([var: 'devSecOpsExtendedPipeline', fail: false, job: 'CertScanner-custom-extended-pipeline', dastDisabledFor: 'backend-api',
                                 jenkinsfileText: { Map jenkinsfile -> extendedExampleText.replace("'<key from OneView>'", "'${(jenkinsfile.pipelineKeys as List)[0]}'".toString()) }] + spec, context)
 }
 List<String> extendedExampleStages = ['Sources', 'Download from Nexus', 'Deploy to the lower test region', 'DAST, regression, smoke and performance tests', 'Deploy to the higher test region']
-Map extendedExample = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile', buildNumber: 561, params: [DEPLOY_HIGHER_ENV: true]])
-check('examples/CustomExtendedPipeline/Jenkinsfile runs as it is: the lower test region deployment, then DAST, regression, smoke and performance tests at the same time, ' +
-        'then, with DEPLOY_HIGHER_ENV ticked and every stage of the security and the extended pipeline green, the higher test region deployment',
+Map extendedExample = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile', buildNumber: 561, params: [DEPLOY_HIGHER_ENV: true, RUN_IN_PARALLEL: true]])
+check('examples/CustomExtendedPipeline/Jenkinsfile runs as it is: the lower test region deployment, then, with RUN_IN_PARALLEL ticked, DAST, regression, smoke and performance tests ' +
+        'at the same time, then, with DEPLOY_HIGHER_ENV ticked and every stage of the security and the extended pipeline green, the higher test region deployment',
         !failureOf(extendedExample) && extendedExampleText.count("'<key from OneView>'") == 1
                 && (extendedExample.var as FakeCpsScript).executedStages == extendedExampleStages
                 && [RD, REGRESSION, SMOKE, PERFORMANCE, DAST, QC].every { resultOf(extendedExample, it) in ['PASS', 'NOT_REQUIRED'] }
+                && extendedExampleText.contains("booleanParam(name: 'RUN_IN_PARALLEL', defaultValue: false,")
+                && logOf(extendedExample).contains('[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (the build parameter RUN_IN_PARALLEL is ticked)')
                 && logOf(extendedExample).any { it.startsWith('[PARALLEL] Dynamic analysis') }
                 && gateFile(extendedExample).allowed == true && (extendedExample.j as FakeScript).currentBuild.currentResult == 'SUCCESS',
         [failureOf(extendedExample), (extendedExample.var as FakeCpsScript).executedStages, [RD, REGRESSION, SMOKE, PERFORMANCE, DAST, QC].collect { resultOf(extendedExample, it) }])
 Map extendedExampleUnticked = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile, not ticked', buildNumber: 562, params: [DEPLOY_HIGHER_ENV: false]])
 Map extendedExampleOrange = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile, orange security pipeline', buildNumber: 563, params: [DEPLOY_HIGHER_ENV: true],
                                                 upstreamViolations: ['gui SAST (AppScan) high 3 > 0']])
-check('examples/CustomExtendedPipeline/Jenkinsfile: without the tick the higher test region is not deployed, and with an orange security pipeline the release gate keeps it closed',
+check('examples/CustomExtendedPipeline/Jenkinsfile: without the ticks DAST and the tests run one after another, the default, and the higher test region is not deployed, ' +
+        'and with an orange security pipeline the release gate keeps it closed',
         !failureOf(extendedExampleUnticked) && resultOf(extendedExampleUnticked, QC) == 'SKIP'
+                && logOf(extendedExampleUnticked).contains(dynamicDefault) && !logOf(extendedExampleUnticked).any { it.startsWith('[PARALLEL] Dynamic analysis') }
+                && !callsOf(extendedExampleUnticked).contains('parallel 4')
                 && apiLines(extendedExampleUnticked).contains('[API] higherEnvironmentDeployment: DEPLOY_HIGHER_ENV is not ticked - nothing is deployed')
                 && !failureOf(extendedExampleOrange) && resultOf(extendedExampleOrange, QC) == 'BLOCKED'
                 && apiLines(extendedExampleOrange).contains('[API] higherEnvironmentDeployment: the release gate is closed - nothing is deployed'),

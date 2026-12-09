@@ -407,7 +407,7 @@ cleanWs
 [STAGE]  Build artifact
 [RESULT] PASS
 ------------------------------------------------------------
-[STATIC] The Library defaults of OneView set staticAnalysis.parallel: false - Unit tests, Nexus IQ, SAST and SonarQube run one after another
+[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel in the Library defaults of OneView runs them at the same time
 [DB] orders-db: no test database (database.test.url) - no unit tests, coverage is not required
 ------------------------------------------------------------
 [STAGE]  Unit tests

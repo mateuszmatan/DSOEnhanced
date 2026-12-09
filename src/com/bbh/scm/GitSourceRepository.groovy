@@ -1,5 +1,6 @@
 package com.bbh.scm
 
+import com.bbh.core.CredentialBinder
 import com.bbh.remediation.port.SourceRepository
 import com.bbh.utils.BuildUtils
 import com.cloudbees.groovy.cps.NonCPS
@@ -155,13 +156,13 @@ rm -f '${q(messageFile)}'
         } else if (isSshUrl(url) || !credentialsId) {
             status = runGit(dir, '', target, '')
         } else if (((pushCfg.authType ?: 'basic') as String).toLowerCase() in ['bearer', 'token']) {
-            script.withCredentials([script.string(credentialsId: credentialsId, variable: 'GF_GIT_TOKEN')]) {
+            new CredentialBinder(script, state).bind([[id: credentialsId, variable: 'GF_GIT_TOKEN']]) {
                 status = pushCfg.cloud
                         ? runGit(dir, credentialHelper('x-token-auth', '${GF_GIT_TOKEN}'), target, '')
                         : runGit(dir, '', target, bearerHeaderEnv('GF_GIT_TOKEN'))
             }
         } else {
-            script.withCredentials([script.usernamePassword(credentialsId: credentialsId, usernameVariable: 'GF_GIT_USER', passwordVariable: 'GF_GIT_PASS')]) {
+            new CredentialBinder(script, state).bind([[id: credentialsId, usernameVariable: 'GF_GIT_USER', passwordVariable: 'GF_GIT_PASS']]) {
                 status = runGit(dir, credentialHelper('${GF_GIT_USER}', '${GF_GIT_PASS}'), target, '')
             }
         }
@@ -297,13 +298,13 @@ if (\$LASTEXITCODE) { exit \$LASTEXITCODE }
         } else if (isSshUrl(url) || !credentialsId) {
             status = runGit(base, '', target, '')
         } else if (((authType ?: 'basic') as String).toLowerCase() in ['bearer', 'token']) {
-            script.withCredentials([script.string(credentialsId: credentialsId, variable: 'GF_GIT_TOKEN')]) {
+            new CredentialBinder(script, state).bind([[id: credentialsId, variable: 'GF_GIT_TOKEN']]) {
                 status = url.contains('bitbucket.org')
                         ? runGit(base, credentialHelper('x-token-auth', '${GF_GIT_TOKEN}'), target, '')
                         : runGit(base, '', target, bearerHeaderEnv('GF_GIT_TOKEN'))
             }
         } else {
-            script.withCredentials([script.usernamePassword(credentialsId: credentialsId, usernameVariable: 'GF_GIT_USER', passwordVariable: 'GF_GIT_PASS')]) {
+            new CredentialBinder(script, state).bind([[id: credentialsId, usernameVariable: 'GF_GIT_USER', passwordVariable: 'GF_GIT_PASS']]) {
                 status = runGit(base, credentialHelper('${GF_GIT_USER}', '${GF_GIT_PASS}'), target, '')
             }
         }
@@ -315,14 +316,14 @@ if (\$LASTEXITCODE) { exit \$LASTEXITCODE }
     }
 
     int runGit(String dir, String authOptions, String command, String preamble) {
-        return script.sh(label: 'GoldenFix: git push', returnStatus: true, script: """#!/bin/bash
+        return script.sh(label: 'GoldenFix: git push', returnStatus: true, script: BuildUtils.secretsShell(script, """#!/bin/bash
 set +x
 set -euo pipefail
 export GIT_TERMINAL_PROMPT=0
 ${preamble}
 git ${authOptions} -C '${q(dir)}' ${command} 2>&1 | tee '${q(dir)}.push.log'
 rm -f '${q(dir)}.push.log'
-""") as int
+""")) as int
     }
 
     private String workspaceRoot() {

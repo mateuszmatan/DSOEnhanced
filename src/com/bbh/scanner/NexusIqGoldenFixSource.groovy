@@ -1,5 +1,6 @@
 package com.bbh.scanner
 
+import com.bbh.core.CredentialBinder
 import com.bbh.remediation.model.GoldenFix
 import com.bbh.remediation.port.GoldenFixSource
 import com.bbh.utils.RestClient
@@ -9,9 +10,11 @@ class NexusIqGoldenFixSource implements GoldenFixSource {
 
     private final def        script
     private final RestClient rest
+    private final def        state
 
-    NexusIqGoldenFixSource(def script) {
+    NexusIqGoldenFixSource(def script, def state = null) {
         this.script = script
+        this.state  = state
         this.rest   = new RestClient(script)
     }
 
@@ -30,7 +33,7 @@ class NexusIqGoldenFixSource implements GoldenFixSource {
         String credentialsId   = (scanRef.credentialsId ?: 'nexusiqP') as String
 
         List<Map> fixes = []
-        script.withCredentials([script.usernamePassword(credentialsId: credentialsId, usernameVariable: 'NIQ_GF_USER', passwordVariable: 'NIQ_GF_PASS')]) {
+        new CredentialBinder(script, state).bind([[id: credentialsId, usernameVariable: 'NIQ_GF_USER', passwordVariable: 'NIQ_GF_PASS']]) {
             Map auth = [type: 'basic', userVar: 'NIQ_GF_USER', passVar: 'NIQ_GF_PASS']
             String appEnc = RestClient.urlEncode(application)
 

@@ -83,29 +83,31 @@ def staticAnalysis(def api) {
         sonarQube(api)
         return
     }
-    if (api.prepareSastWorkspace()) {
-        String unit = 'Unit tests'
-        String niq = 'Dependencies scan (Nexus IQ)'
-        String sastStage = 'SAST - Static Application Security Tests - HCL AppScan'
-        String sonar = 'SCA (SonarQube)'
-        api.runInParallel('Static analysis', [unit, niq, sastStage, sonar], [
-                (unit)     : { unitTests(api) },
-                (niq)      : { dependenciesScan(api) },
-                (sastStage): { sast(api) },
-                (sonar)    : { sonarQube(api) }
-        ], [['coverage', 'unit'], ['niq'], ['sast'], ['sonar', 'sca']])
-    } else if (api.sastCompileOverrides()) {
-        echo "[STATIC] ${api.sastCompileOverrides().join(', ')}: the SAST compile runs other Gradle tasks or Maven goals than the build command in the workspace, so it may not rebuild the files Nexus IQ scans: Unit tests, Nexus IQ, SAST and SonarQube run one after another"
-        unitTests(api)
-        dependenciesScan(api)
-        sast(api)
-        sonarQube(api)
-    } else {
-        api.scanWhileSastRuns({ sastQueue(api) }, {
+    api.stageGroup('Static analysis') {
+        if (api.prepareSastWorkspace()) {
+            String unit = 'Unit tests'
+            String niq = 'Dependencies scan (Nexus IQ)'
+            String sastStage = 'SAST - Static Application Security Tests - HCL AppScan'
+            String sonar = 'SCA (SonarQube)'
+            api.runInParallel('Static analysis', [unit, niq, sastStage, sonar], [
+                    (unit)     : { unitTests(api) },
+                    (niq)      : { dependenciesScan(api) },
+                    (sastStage): { sast(api) },
+                    (sonar)    : { sonarQube(api) }
+            ], [['coverage', 'unit'], ['niq'], ['sast'], ['sonar', 'sca']])
+        } else if (api.sastCompileOverrides()) {
+            echo "[STATIC] ${api.sastCompileOverrides().join(', ')}: the SAST compile runs other Gradle tasks or Maven goals than the build command in the workspace, so it may not rebuild the files Nexus IQ scans: Unit tests, Nexus IQ, SAST and SonarQube run one after another"
             unitTests(api)
             dependenciesScan(api)
+            sast(api)
             sonarQube(api)
-        }, { sastResults(api) })
+        } else {
+            api.scanWhileSastRuns({ sastQueue(api) }, {
+                unitTests(api)
+                dependenciesScan(api)
+                sonarQube(api)
+            }, { sastResults(api) })
+        }
     }
     decorateStaticPullRequests(api)
 }
@@ -128,12 +130,14 @@ def dynamicAnalysis(def api, Map options = [:]) {
     String smoke = 'Smoke tests'
     String performance = 'Performance tests'
     String dastStage = 'DAST - Dynamic Application Security Tests - HCL AppScan'
-    api.runInParallel('Dynamic analysis', [regression, smoke, performance, dastStage], [
-            (regression) : { regressionTests(api) },
-            (smoke)      : { smokeTests(api) },
-            (performance): { performanceTests(api) },
-            (dastStage)  : { dast(api, options) }
-    ], [['dast']])
+    api.stageGroup('Dynamic analysis') {
+        api.runInParallel('Dynamic analysis', [regression, smoke, performance, dastStage], [
+                (regression) : { regressionTests(api) },
+                (smoke)      : { smokeTests(api) },
+                (performance): { performanceTests(api) },
+                (dastStage)  : { dast(api, options) }
+        ], [['dast']])
+    }
 }
 
 def sast(def api) {

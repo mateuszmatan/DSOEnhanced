@@ -1,5 +1,6 @@
 package com.bbh.scm
 
+import com.bbh.core.CredentialBinder
 import com.bbh.remediation.port.PullRequestPublisher
 import com.bbh.utils.RestClient
 import com.cloudbees.groovy.cps.NonCPS
@@ -8,9 +9,11 @@ class BitbucketPullRequestPublisher implements PullRequestPublisher {
 
     private final def        script
     private final RestClient rest
+    private final def        state
 
-    BitbucketPullRequestPublisher(def script) {
+    BitbucketPullRequestPublisher(def script, def state = null) {
         this.script = script
+        this.state  = state
         this.rest   = new RestClient(script)
     }
 
@@ -176,11 +179,11 @@ class BitbucketPullRequestPublisher implements PullRequestPublisher {
         if (!credentialsId) script.error("[GOLDENFIX] scm.bitbucket.credentialsId is required to raise a pull request")
         def result = null
         if (isBearer(scmCfg)) {
-            script.withCredentials([script.string(credentialsId: credentialsId, variable: 'BB_GF_TOKEN')]) {
+            new CredentialBinder(script, state).bind([[id: credentialsId, variable: 'BB_GF_TOKEN']]) {
                 result = body.call([type: 'bearer', tokenVar: 'BB_GF_TOKEN'])
             }
         } else {
-            script.withCredentials([script.usernamePassword(credentialsId: credentialsId, usernameVariable: 'BB_GF_USER', passwordVariable: 'BB_GF_PASS')]) {
+            new CredentialBinder(script, state).bind([[id: credentialsId, usernameVariable: 'BB_GF_USER', passwordVariable: 'BB_GF_PASS']]) {
                 result = body.call([type: 'basic', userVar: 'BB_GF_USER', passVar: 'BB_GF_PASS'])
             }
         }

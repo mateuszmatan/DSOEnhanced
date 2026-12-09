@@ -366,7 +366,7 @@ class HtmlReportService implements Serializable {
     @NonCPS protected String releaseGateBanner(Map releaseGate) { return HtmlReportCardsView.releaseGateBanner(releaseGate) }
     @NonCPS protected String releaseGateCardHtml(Map releaseGate) { return HtmlReportCardsView.releaseGateCardHtml(releaseGate) }
 
-    @NonCPS protected String stageBox(String name, String status, String error, Map counts, List links, String extraHtml = '', String duration = '', String stageNumStr = '') {
+    @NonCPS protected String stageBox(String name, String status, String error, Map counts, List links, String extraHtml = '', String duration = '', String stageNumStr = '', String noteHtml = '') {
         def palette = stageBoxPalette(status)
         def numHtml = stageNumStr ? "<span style='display:inline-flex;align-items:center;justify-content:center;padding:0 5px;height:18px;min-width:18px;background:#1e293b;color:#f8fafc;font-size:0.65rem;font-weight:700;margin-right:7px;flex-shrink:0;border-radius:2px;'>${stageNumStr}</span>" : ''
         def detHtml = counts ? severityLine(counts) : ''
@@ -381,7 +381,7 @@ class HtmlReportService implements Serializable {
             linksHtml = "<div style='margin-top:3px;padding-left:25px;'>${sb.toString()}</div>"
         }
         def durHtml = duration ? "<span style='font-size:0.67rem;color:#94a3b8;margin-left:6px;font-weight:400;'>&#9201;&nbsp;${esc(duration)}</span>" : ''
-        def html = "<div style='border:1px solid ${palette.border};border-left:3px solid ${palette.bar};background:${palette.bg};padding:7px 10px;'><div style='display:flex;justify-content:space-between;align-items:flex-start;gap:10px;'><div style='min-width:0;flex:1;'><div style='font-weight:600;color:#0f172a;font-size:0.79rem;display:flex;align-items:center;flex-wrap:wrap;gap:0;'>${numHtml}<span style='overflow-wrap:anywhere;word-break:break-word;min-width:0;'>${esc(name)}</span>${durHtml}</div>${detHtml}${linksHtml}</div><div style='flex:0 0 auto;'>${badge(status ?: 'SKIP')}</div></div></div>"
+        def html = "<div style='border:1px solid ${palette.border};border-left:3px solid ${palette.bar};background:${palette.bg};padding:7px 10px;'><div style='display:flex;justify-content:space-between;align-items:flex-start;gap:10px;'><div style='min-width:0;flex:1;'><div style='font-weight:600;color:#0f172a;font-size:0.79rem;display:flex;align-items:center;flex-wrap:wrap;gap:0;'>${numHtml}<span style='overflow-wrap:anywhere;word-break:break-word;min-width:0;'>${esc(name)}</span>${durHtml}</div>${noteHtml}${detHtml}${linksHtml}</div><div style='flex:0 0 auto;'>${badge(status ?: 'SKIP')}</div></div></div>"
         if (error && (status == 'FAIL' || status == 'WARN' || status == 'BLOCKED')) {
             boolean failed = status == 'FAIL'
             html += "<div style='background:${failed ? '#fef2f2' : '#fffbeb'};border:1px solid ${failed ? '#fca5a5' : '#fcd34d'};border-top:none;border-left:3px solid ${palette.bar};padding:5px 10px 5px 35px;font-size:0.78rem;color:${failed ? BAD_COLOR : '#92400e'};overflow-wrap:anywhere;word-break:break-word;'><strong>Reason:</strong> ${esc(error)}</div>"
@@ -604,6 +604,9 @@ class HtmlReportService implements Serializable {
         def flow = new StringBuilder()
         int globalIdx = 0
         int stageNumber = 1
+        Map parallelOf = ((ctx.parallel ?: [:]) as Map).byStage as Map ?: [:]
+        Map blocksByName = [:]
+        for (def b : ((((ctx.parallel ?: [:]) as Map).blocks ?: []) as List)) blocksByName[(b as Map).name as String] = b
         for (int gi = 0; gi < phaseGroups.size(); gi++) {
             def group  = phaseGroups.get(gi)
             def stages = group.get('stages') as List
@@ -632,17 +635,32 @@ class HtmlReportService implements Serializable {
                         if (startMs > 0 && endMs > startMs) duration = formatDuration(endMs - startMs)
                     }
                     String boxError = isMulti ? projectReason(groupError, project) : (groupError ?: '').replace(' || ', ' | ')
-                    flow.append(stageBox(displayName, box.status as String, boxError, box.counts as Map, box.links as List, box.extra as String, duration, displayNum))
+                    Map parallel = parallelOf.get(baseName) as Map
+                    if (parallel != null && (parallel.first as boolean) && pi == 0) flow.append(HtmlReportCardsView.parallelBanner(blocksByName.get(parallel.block as String) as Map))
+                    flow.append(stageBox(displayName, box.status as String, boxError, box.counts as Map, box.links as List, box.extra as String, duration, displayNum,
+                            parallel != null ? HtmlReportCardsView.parallelNote(parallel) : ''))
                     boolean isLastInGroup = (si == stages.size() - 1) && (pi == projectKeys.size() - 1)
-                    if (!isLastInGroup) flow.append(arrow())
+                    boolean lastOfStage = pi == projectKeys.size() - 1
+                    String nextStage = lastOfStage ? (si < stages.size() - 1 ? stages.get(si + 1) as String : '') : baseName
+                    if (!isLastInGroup) flow.append(lastOfStage && sameParallelBlock(parallelOf, baseName, nextStage) ? HtmlReportCardsView.parallelLink() : arrow())
                 }
                 if (baseName != NODE_STAGE) stageNumber++
                 globalIdx++
             }
             flow.append("</div></div>")
-            if (gi < phaseGroups.size() - 1) flow.append(arrow())
+            if (gi < phaseGroups.size() - 1) {
+                String lastStage = stages ? stages.get(stages.size() - 1) as String : ''
+                List following = phaseGroups.get(gi + 1).get('stages') as List
+                flow.append(sameParallelBlock(parallelOf, lastStage, following ? following.get(0) as String : '') ? HtmlReportCardsView.parallelLink() : arrow())
+            }
         }
         return flow.toString()
+    }
+
+    @NonCPS protected boolean sameParallelBlock(Map parallelOf, String stage, String next) {
+        Map first = parallelOf.get(stage) as Map
+        Map second = parallelOf.get(next) as Map
+        return first != null && second != null && stage != next && (first.block as String) == (second.block as String)
     }
 
     @NonCPS protected Map stageBoxData(Map ctx, String baseName, String project, String defaultStatus) {
@@ -893,7 +911,8 @@ class HtmlReportService implements Serializable {
                 projectsScanResults: projectsScanResults, projectsSonarResults: projectsSonarResults,
                 projectsRemoteTestResults: projectsRemoteTestResults, projectsGoldenFix: projectsGoldenFix, projectsCoverage: projectsCoverage,
                 projectsAllCfg: projectsAllCfg, projectKeys: keys, isMulti: isMulti,
-                releaseGate: releaseGate, firstFailedIdx: firstFailedIdx
+                releaseGate: releaseGate, firstFailedIdx: firstFailedIdx,
+                parallel: ReportViewModel.parallelBlocks((state.parallelGroups ?: []) as List, stageResults, stageTimes)
         ]
 
         boolean hasMulti = projectsVulnCounts && !projectsVulnCounts.isEmpty()
@@ -930,7 +949,7 @@ tr:last-child td { border-bottom: none; }
 <div style='background:${headerBackground(buildResult)};border-radius:4px;padding:12px 16px;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,0.15);margin-bottom:16px;overflow:hidden;'>
 <div style='font-size:1.4rem;font-weight:800;letter-spacing:-0.5px;'>${buildResult ?: 'IN_PROGRESS'}</div>
 <div style='margin-top:4px;opacity:0.9;font-size:0.85rem;'>${esc(jobName)} &nbsp;&bull;&nbsp; Build #${esc(buildNumber)}</div>
-<div style='margin-top:2px;opacity:0.7;font-size:0.75rem;'>${now}</div>${oneViewHtml(oneViewDocuments)}
+<div style='margin-top:2px;opacity:0.7;font-size:0.75rem;'>${now}</div>${oneViewHtml(oneViewDocuments)}${HtmlReportCardsView.executionLine((ctx.parallel as Map).blocks as List)}
 ${failureReasonHtml(firstFailed)}
 </div>
 <div style='display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap;'>

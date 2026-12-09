@@ -16,7 +16,7 @@ ALLOWED = {
     'remediation.port': set(),
     'remediation.model': set(),
     'remediation.updater': {'remediation.port', 'remediation.model'},
-    'scm': {'remediation.port', 'remediation.model', 'utils'},
+    'scm': {'core', 'remediation.port', 'remediation.model', 'utils'},
 }
 
 def package_of(path):

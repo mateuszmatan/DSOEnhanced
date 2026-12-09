@@ -17,6 +17,12 @@ def call(Map config = [:]) {
                 description:  'Deploy to higher test environment (QC). Allowed only when every earlier stage is green'
             )
 
+            booleanParam(
+                name:         'RUN_IN_PARALLEL',
+                defaultValue: false,
+                description:  "Run the regression, smoke and performance tests and DAST at the same time in this build. Not ticked: dynamicAnalysis.parallel of the service in ${devSecOpsApi.settingsPlace()} decides, by default one after another"
+            )
+
             choice(
                 name:         'AGENT_NAME',
                 choices:      devSecOpsApi.pipelineConfig().agentNames,
@@ -39,7 +45,7 @@ def call(Map config = [:]) {
                 steps { script { devSecOpsSteps.lowerRegionDeployment(devSecOpsApi, 'dod') } }
             }
 
-            stage('Dynamic analysis') {
+            stage('Dynamic analysis (in parallel)') {
                 when { expression { return devSecOpsApi.parallelTests() } }
                 steps { script { devSecOpsSteps.dynamicAnalysis(devSecOpsApi, [setupTools: true]) } }
             }

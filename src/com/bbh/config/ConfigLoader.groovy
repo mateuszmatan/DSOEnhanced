@@ -204,6 +204,7 @@ class ConfigLoader implements Serializable {
         Map read = repositoryReader.read(variant)
         state.configFile = read.file as String
         repository.projects = read.projects
+        state.platform = (read.platform ?: [:]) as Map
         return [defaults: read.defaults, pipeline: [securityPipeline: (repository.securityPipeline ?: '') as String]]
     }
 

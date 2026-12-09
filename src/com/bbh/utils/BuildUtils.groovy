@@ -26,10 +26,11 @@ class BuildUtils implements Serializable {
             ${cmd}
         """
 
+        String text = BuildUtils.secretsShell(steps, script)
         if (returnStdout) {
-            return steps.sh(label: label, script: script, returnStdout: true).trim()
+            return steps.sh(label: label, script: text, returnStdout: true).trim()
         }
-        steps.sh(label: label, script: script)
+        steps.sh(label: label, script: text)
         return null
     }
 
@@ -92,6 +93,31 @@ class BuildUtils implements Serializable {
     @NonCPS
     static String escapeForSingleQuotes(String value) {
         return value.replace("'", "'\"'\"'")
+    }
+
+    @NonCPS
+    static String secretsFolderVariable() {
+        return 'DSO_SECRET_DIR'
+    }
+
+    @NonCPS
+    static String secretsFolder(def script) {
+        return ((script.env.DSO_SECRET_DIR ?: '') as String).trim()
+    }
+
+    @NonCPS
+    static String secretsLoader() {
+        return '{ set +x; } 2>/dev/null; if [ -n "${DSO_SECRET_DIR:-}" ]; then for _dso_secret in "$DSO_SECRET_DIR"/*; do ' +
+                'if [ -f "$_dso_secret" ]; then export "${_dso_secret##*/}=$(cat "$_dso_secret")"; fi; done; unset _dso_secret; fi'
+    }
+
+    @NonCPS
+    static String secretsShell(def script, String text) {
+        if (!BuildUtils.secretsFolder(script)) return text
+        String loader = BuildUtils.secretsLoader()
+        if (!text.startsWith('#!')) return loader + '\n' + text
+        int eol = text.indexOf('\n')
+        return eol < 0 ? text + '\n' + loader + '\n' : text.substring(0, eol + 1) + loader + '\n' + text.substring(eol + 1)
     }
 
     @NonCPS
@@ -173,54 +199,86 @@ class BuildUtils implements Serializable {
     }
 
     @NonCPS
-    static boolean parallelStaticAnalysis(Map projectsAllCfg, def forced) {
-        return parallelSwitch(projectsAllCfg, [:], 'staticAnalysis', forced, 'DSO_STATIC_ANALYSIS_PARALLEL').enabled as boolean
+    static boolean parallelStaticAnalysis(Map projectsAllCfg, def forced, def requested = null) {
+        return parallelSwitch(projectsAllCfg, [:], 'staticAnalysis', forced, 'DSO_STATIC_ANALYSIS_PARALLEL', requested).enabled as boolean
     }
 
     @NonCPS
-    static Map parallelSwitch(Map projectsAllCfg, Map cfgDefaults, String block, def forced, String envName) {
+    static String parallelParameter() {
+        return 'RUN_IN_PARALLEL'
+    }
+
+    @NonCPS
+    static Map parallelSwitch(Map projectsAllCfg, Map cfgDefaults, String block, def forced, String envName, def requested = null) {
         String key = "${block}.parallel".toString()
-        Map result = [enabled: false, key: key, warnings: [], notes: [], optedOut: [], source: '']
+        String parameter = parallelParameter()
+        Map result = [enabled: false, key: key, warnings: [], notes: [], optedIn: [], optedOut: [], source: 'default']
         if (!projectsAllCfg) return result
         String wanted = ((forced ?: '') as String).trim()
-        if (wanted) {
-            Boolean value = strictBoolean(wanted)
-            if (value != null) {
-                result.enabled = value
-                result.source = envName
-                if (value) result.notes << "${envName}=true equals the default ${key}: true - the variable can be removed".toString()
-                return result
-            }
-            result.warnings << "${envName}='${wanted}' is neither true nor false - it is ignored and ${key} of the services decides, by default true".toString()
+        Boolean variable = wanted ? strictBoolean(wanted) : null
+        if (wanted && variable == null) {
+            result.warnings << "${envName}='${wanted}' is neither true nor false - it is ignored and the build parameter ${parameter} and ${key} of the services decide, by default false".toString()
+        }
+        if (variable == true) {
+            result.enabled = true
+            result.source = envName
+            return result
+        }
+        Boolean ticked = strictBoolean(requested)
+        if (requested != null && ticked == null && (requested as String).trim()) {
+            result.warnings << "the build parameter ${parameter}='${requested}' is neither true nor false - it is ignored and ${key} of the services decides, by default false".toString()
         }
         def shared = ((cfgDefaults ?: [:]) as Map).get(block)
         boolean inherited = shared instanceof Map && (shared as Map).get('parallel') != null
-        if (inherited && strictBoolean((shared as Map).get('parallel')) == true) {
-            result.notes << "defaults.${key}: true equals the built-in default - the key can be removed from the defaults".toString()
-        }
-        boolean enabled = true
+        Boolean sharedValue = inherited ? strictBoolean((shared as Map).get('parallel')) : null
+        List sameAsDefault = []
+        List wrong = []
         for (def entry : projectsAllCfg.entrySet()) {
             String name = entry.key as String
             def analysis = ((entry.value ?: [:]) as Map).get(block)
             if (analysis == null) continue
             if (!(analysis instanceof Map)) {
-                result.warnings << "${name}: ${block} must be a map with the key parallel, not '${analysis}' - the default ${key}: true is used".toString()
+                wrong << "${name}: ${block} must be a map with the key parallel, not '${analysis}' - the default ${key}: false is used".toString()
                 continue
             }
             def raw = (analysis as Map).get('parallel')
             if (raw == null) continue
             Boolean value = strictBoolean(raw)
             if (value == null) {
-                result.warnings << "${name}: ${key}: '${raw}' is neither true nor false - the default true is used".toString()
-            } else if (!value) {
-                enabled = false
-                result.optedOut << name
-            } else if (!inherited) {
-                result.notes << "${name}: ${key}: true equals the default - the key can be removed".toString()
+                wrong << "${name}: ${key}: '${raw}' is neither true nor false - the default false is used".toString()
+            } else if (value) {
+                (result.optedIn as List) << name
+            } else {
+                (result.optedOut as List) << name
+                if (!inherited) sameAsDefault << name
             }
         }
-        result.enabled = enabled
-        result.source = enabled ? 'default' : (inherited && strictBoolean((shared as Map).get('parallel')) == false ? 'defaults' : key)
+        boolean configured = !(result.optedIn as List).isEmpty() && (result.optedOut as List).isEmpty()
+        if (variable == false) {
+            result.source = envName
+            if (!configured && ticked != true) {
+                result.notes << "${envName}=false equals the default ${key}: false - the variable can be removed".toString()
+            }
+            return result
+        }
+        if (ticked == true) {
+            result.enabled = true
+            result.source = parameter
+            return result
+        }
+        (result.warnings as List).addAll(wrong)
+        if (inherited && sharedValue == false) {
+            result.notes << "defaults.${key}: false equals the built-in default - the key can be removed from the defaults".toString()
+        }
+        if ((result.optedIn as List).isEmpty()) {
+            for (def name : sameAsDefault) result.notes << "${name}: ${key}: false equals the default - the key can be removed".toString()
+        }
+        result.enabled = configured
+        if (configured) {
+            result.source = sharedValue == true ? 'defaults' : key
+        } else if (!(result.optedOut as List).isEmpty() && (!(result.optedIn as List).isEmpty() || sharedValue == true)) {
+            result.source = key
+        }
         return result
     }
 

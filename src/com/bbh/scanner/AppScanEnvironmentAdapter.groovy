@@ -17,7 +17,7 @@ class AppScanEnvironmentAdapter implements Serializable {
 
     void fetchProxyPassword() {
         String oisHost = (state.platform?.oisHost ?: 'qcoisapi.bbh.com') as String
-        if (!(oisHost ==~ /[A-Za-z0-9.-]+/)) script.error "[APPSCAN] platform.oisHost '${oisHost}' of OneView is not a host name"
+        if (!(oisHost ==~ /[A-Za-z0-9.-]+/)) script.error "[APPSCAN] platform.oisHost '${oisHost}' of ${state.configFile ? 'the library defaults' : 'OneView'} is not a host name"
         if (os.isWindows()) {
             script.powershell('''
                 $ErrorActionPreference = "Stop"

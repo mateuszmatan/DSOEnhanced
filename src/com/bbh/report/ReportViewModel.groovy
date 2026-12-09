@@ -247,6 +247,64 @@ class ReportViewModel implements Serializable {
     }
 
     @NonCPS
+    static String stepLabel(String stage) {
+        for (def d : ReportViewModel.manualSteps()) {
+            Map step = d as Map
+            if ((step.stage as String) != stage) continue
+            String label = step.label as String
+            return stage.length() < label.length() ? stage : label
+        }
+        return stage
+    }
+
+    @NonCPS
+    static Map parallelBlocks(List parallelGroups, Map stageResults, Map stageTimes) {
+        List blocks = []
+        Map byStage = [:]
+        for (def g : (parallelGroups ?: [])) {
+            Map group = g as Map
+            List members = []
+            for (def b : ((group.branches ?: []) as List)) {
+                Map branch = b as Map
+                String stage = branch.stage as String
+                if (!ReportViewModel.stageRan(stageTimes, stageResults, stage, false)) continue
+                members << [stage: stage, label: ReportViewModel.stepLabel(stage), ms: Math.max(0L, ((branch.ms ?: 0L) as long) - ((branch.waitMs ?: 0L) as long)),
+                            waitMs: (branch.waitMs ?: 0L) as long, waitFor: (branch.waitFor ?: '') as String]
+            }
+            if (members.size() < 2) continue
+            long together = (group.actualMs ?: 0L) as long
+            long oneByOne = 0L
+            for (def m : members) oneByOne += (m as Map).ms as long
+            Map block = [name: group.name as String, members: members, togetherMs: together, oneByOneMs: oneByOne,
+                         savedMs: Math.max(0L, oneByOne - together), savedPercent: ReportViewModel.gainPercent(oneByOne, together)]
+            blocks << block
+            for (int i = 0; i < members.size(); i++) {
+                Map member = members[i] as Map
+                List peers = []
+                for (def other : members) {
+                    if (((other as Map).stage as String) != (member.stage as String)) peers << ((other as Map).label as String)
+                }
+                byStage[member.stage as String] = [block: block.name, first: i == 0, last: i == members.size() - 1, peers: peers,
+                                                   waitMs: member.waitMs, waitFor: member.waitFor]
+            }
+        }
+        return [blocks: blocks, byStage: byStage]
+    }
+
+    @NonCPS
+    static String executionSummary(List blocks) {
+        if (!blocks) return 'Stages ran one after another'
+        List parts = []
+        for (def b : blocks) {
+            Map block = b as Map
+            List labels = []
+            for (def m : (block.members as List)) labels << ((m as Map).label as String)
+            parts << "${block.name}: ${labels.join(', ')}".toString()
+        }
+        return "Ran in parallel - ${parts.join('; ')}; the other stages one after another".toString()
+    }
+
+    @NonCPS
     static long gainPercent(long manual, long automated) {
         return (manual > 0L && automated < manual) ? Math.round((manual - automated) * 100.0d / manual) : 0L
     }

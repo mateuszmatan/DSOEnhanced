@@ -84,7 +84,8 @@ def sonarQube(Map args = [:]) {
 
 def staticAnalysis(Map args = [:]) {
     List stages = ['Unit tests', 'Dependencies scan (Nexus IQ)', 'SAST - Static Application Security Tests - HCL AppScan', 'SCA (SonarQube)']
-    Map outcome = _step('staticAnalysis', stages, [], args) { Map options ->
+    Map outcome = _step('staticAnalysis', stages, ['parallel'], args) { Map options ->
+        if (_flag('staticAnalysis', options, 'parallel', false)) devSecOpsApi.requestParallel('staticAnalysis')
         devSecOpsSteps.staticAnalysis(devSecOpsApi)
     }
     _appScanReady = true
@@ -163,8 +164,9 @@ def dast(Map args = [:]) {
 def dynamicAnalysis(Map args = [:]) {
     boolean toolsMissing = !_appScanReady
     List stages = ['Regression tests (>60% user stories coverage)', 'Smoke tests', 'Performance tests', 'DAST - Dynamic Application Security Tests - HCL AppScan']
-    Map outcome = _step('dynamicAnalysis', stages, ['setupTools'], args) { Map options ->
+    Map outcome = _step('dynamicAnalysis', stages, ['setupTools', 'parallel'], args) { Map options ->
         boolean setupTools = _flag('dynamicAnalysis', options, 'setupTools', toolsMissing)
+        if (_flag('dynamicAnalysis', options, 'parallel', false)) devSecOpsApi.requestParallel('dynamicAnalysis')
         devSecOpsSteps.dynamicAnalysis(devSecOpsApi, [setupTools: setupTools])
     }
     _appScanReady = true

@@ -41,10 +41,12 @@ class RepositoryConfigReader implements Serializable {
         if (!projects) script.error "[INIT] ${file} must contain a 'projects:' section."
         List others = otherKeys(raw as Map)
         if (others) script.echo "[INIT] ${file} also sets ${others.join(', ')}: without a pipeline key only its projects: section is read"
-        return [file: file, projects: projects, defaults: bundledDefaults()]
+        Map bundled = bundledResource()
+        return [file: file, projects: projects, defaults: ((bundled.defaults instanceof Map ? bundled.defaults : null) ?: [:]) as Map,
+                platform: ((bundled.platform instanceof Map ? bundled.platform : null) ?: [:]) as Map]
     }
 
-    private Map bundledDefaults() {
+    private Map bundledResource() {
         String name = BuildUtils.defaultsResource()
         String text = ''
         try {
@@ -54,7 +56,7 @@ class RepositoryConfigReader implements Serializable {
             script.error "[INIT] The library resource ${name} cannot be read (${e.message}): a run without a pipeline key takes its library defaults from it; ask the DevSecOps team"
         }
         def bundled = script.readYaml(text: text)
-        return ((bundled instanceof Map ? (bundled as Map).defaults : null) ?: [:]) as Map
+        return (bundled instanceof Map ? bundled : [:]) as Map
     }
 
     Map libraryOnlyDefaults() {

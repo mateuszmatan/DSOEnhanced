@@ -17,6 +17,12 @@ def call(Map config = [:]) {
                 description:  "Trigger the extended pipeline named in jenkins.pipeline.extendedPipeline of the service in ${devSecOpsApi.settingsPlace()}"
             )
 
+            booleanParam(
+                name:         'RUN_IN_PARALLEL',
+                defaultValue: false,
+                description:  "Run the unit tests, Nexus IQ, SAST and SonarQube at the same time in this build. Not ticked: staticAnalysis.parallel of the service in ${devSecOpsApi.settingsPlace()} decides, by default one after another"
+            )
+
             choice(
                 name:         'AGENT_NAME',
                 choices:      devSecOpsApi.pipelineConfig().agentNames,
@@ -35,7 +41,7 @@ def call(Map config = [:]) {
                 steps { script { devSecOpsSteps.buildArtifacts(devSecOpsApi) } }
             }
 
-            stage('Static analysis') {
+            stage('Static analysis (in parallel)') {
                 when { expression { return devSecOpsApi.parallelScans() } }
                 steps { script { devSecOpsSteps.staticAnalysis(devSecOpsApi) } }
             }

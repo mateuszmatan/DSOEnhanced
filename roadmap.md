@@ -499,6 +499,35 @@ Item 2.15 of `TODO.md`, and the order of the extended pipeline: the lower test r
 
 Verified with `test/run-all.sh` of this branch. Not run on a Jenkins of BBH against the real OneView.
 
+## 39. One after another by default, in parallel on request (2026-12-09)
+
+The stages of every pipeline run one after another unless a run in parallel is asked for. Section 22 made the parallel run the default; it is now the choice of a build, a job or the DevSecOps team.
+
+| Topic | Result |
+|---|---|
+| **Default** | `staticAnalysis.parallel` and `dynamicAnalysis.parallel` are `false` when nothing sets them: stages 2 to 5 and stages 8 to 11 run in the order of their numbers. The console names the default and how to change it. |
+| **Asking for it** | The first of these that holds `true` or `false` decides, for each group: the environment variable `DSO_STATIC_ANALYSIS_PARALLEL` or `DSO_DYNAMIC_ANALYSIS_PARALLEL`; the build parameter `RUN_IN_PARALLEL` of the full, security and extended pipelines (ticked: both groups of that build); the key of a service or of the library defaults, where one `true` is enough unless another service sets `false`. |
+| **Backward compatibility** | A file that holds `true` keeps its parallel run. A file without the keys changes from parallel to one after another: the intended change of this section. A wrong value falls back to `false` with a `[WARN]` line, and `false` gets the `[INFO]` line that it can be removed. |
+| **Blocks in Jenkins** | The stage of a group is named *Static analysis (in parallel)* or *Dynamic analysis (in parallel)*, and each of its branches opens a stage of its own, named like the stage it replaces. The stage view, Blue Ocean and the Pipeline Graph View show which stage runs, which has ended and which failed; before, the one stage *Static analysis* said none of it. The fallback orders open the same stages. |
+| **Report** | The panel *Pipeline Stages* marks what ran with what: a *Parallel block* line before the first stage of a group (its stages, the time together and one after another), an *AT THE SAME TIME* link between its stages, a note in each stage and a line in the header. Nothing is added for a run one after another, and there is still no separate table of the parallel times. |
+| **Known limit** | The four stages of the order one after another are declared in every pipeline, so a parallel run shows them as skipped next to the stage of the group, and a run one after another shows the stage of the group as skipped. |
+| **Tests** | `StaticAnalysisScenarios.groovy` (the table of the switch with the build parameter), `PipelineScenarios.groovy` (the default, the stages inside the stage of the group, the marks of the report, the parameter, a service that asks and one that refuses), `WindowsStaticScenarios.groovy` (the default and the parameter on a Windows agent). |
+
+## 40. Credentials from OIS first (2026-12-09)
+
+Every credential that the library itself hands to a tool is looked up in OIS first; the Jenkins credentials are the fallback, so the solution in place keeps working.
+
+| Topic | Result |
+|---|---|
+| **Order** | For a credentials ID: the A2A key of `platform.ois.credentials`, then the account of that name among those the A2A certificate may retrieve, then the Jenkins credentials store, then the settings as they are. |
+| **One place in the code** | `com.bbh.core.CredentialBinder` binds a credential for a step. The steps that used `withCredentials` for a secret text or a user and password go through it: AppScan sign-in, the SonarQube calls of the library, Nexus IQ for GoldenFix, the release with Gradle, Bitbucket and Git over HTTPS, InfluxDB and the Liquibase targets. |
+| **The password stays on the agent** | It is read by a shell step into a file of a private folder outside the workspace; the step gets the path in `DSO_SECRET_DIR`, and `BuildUtils.secretsShell` puts a loader in front of its script only then, so a step on the Jenkins path runs the script it ran before. The folder is removed when the step ends. Handing the value through Jenkins (`withEnv`, a step argument) would put it into the *Pipeline Steps* view and the build files, so it is not done. |
+| **Settings** | `platform.ois`: `enabled`, `certificate`, `lookupByAccountName`, `caBundle`, `insecure`, `credentials`; the host is `platform.oisHost`. The defaults look everything up with the certificate of the proxy account. |
+| **Stays in Jenkins** | Credentials that a plugin reads by their ID, the Secret file of `.npmrc`, remote test jobs, Flutter build secrets, the NuGet API key, and Windows agents: the lookup needs `bash`, `curl` and `python3`. |
+| **Fallbacks** | A missing certificate, accounts that cannot be listed, an account that is not found and a password OIS does not return each give one console line and the Jenkins credential. A password OIS returned is used and not replaced by the Jenkins one when the tool refuses it; `platform.ois.credentials.<ID>: false` takes one credential out. |
+| **Not verified at BBH** | The requests that list the accounts, the answers of `get-a2a-password.sh` and the trust of the OIS certificate ran against stand-ins only (item 1.1 of `TODO.md`). |
+| **Tests** | `OisCredentialScenarios.groovy`: settings, plan, the three scripts in `bash`, and the flows with a fake Jenkins; the pipeline scenarios run the default path, in which the accounts cannot be listed and Jenkins serves every credential. |
+
 ## Known limitations
 
 - The AppScan parser is matched to the standard HCL report layout; a materially different template would need a sample report to support.

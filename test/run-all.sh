@@ -92,6 +92,9 @@ if groovyc -cp "$CP" -d "$BUILD/harness" "$ROOT"/test/sandbox/harness/devsecops/
   echo "=== the step API for pipelines a team designs: the key on every call and failPipelineIfStepFail ==="
   groovy -cp "$CP:$BUILD/harness" "$ROOT/test/sandbox/StepApiScenarios.groovy" "$ROOT" 2>&1 | grep -v "WARNING"
   [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
+  echo "=== credentials from OIS first: the settings, the scripts on the agent and the fallback to Jenkins ==="
+  groovy -cp "$CP:$BUILD/harness" "$ROOT/test/sandbox/OisCredentialScenarios.groovy" "$ROOT" 2>&1 | grep -v "WARNING"
+  [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
   echo "=== compatibility with the b815d55 config.yaml loader ==="
   groovy -cp "$CP:$BUILD/harness" "$ROOT/test/sandbox/CompatibilityScenarios.groovy" "$ROOT" 2>&1 | grep -v "WARNING"
   [ "${PIPESTATUS[0]}" -eq 0 ] || status=1

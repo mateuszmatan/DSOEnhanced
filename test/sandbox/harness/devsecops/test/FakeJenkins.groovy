@@ -313,6 +313,27 @@ class FakeScript extends GroovyObjectSupport implements Serializable {
             saved.each { k, v -> if (v == null) env.vars.remove(k) else env.vars.put(k, v) }
         }
     }
+    List<String> nestedStages = []
+    Map<String, String> nestedResults = [:]
+    List<String> openStages = []
+
+    def stage(String name, Closure body) {
+        String branch = env.vars.get('DSO_PARALLEL_BRANCH') ?: ''
+        nestedStages << (branch ? "${branch} > ${name}".toString() : name)
+        openStages << name
+        String before = currentBuild.result
+        try {
+            Object out = body.call()
+            nestedResults.put(name, currentBuild.result != before && currentBuild.result == 'UNSTABLE' ? 'UNSTABLE' : 'SUCCESS')
+            return out
+        } catch (Throwable t) {
+            nestedResults.put(name, 'FAILURE')
+            throw t
+        } finally {
+            openStages.remove(openStages.size() - 1)
+        }
+    }
+    def booleanParam(Map args) { args }
     def usernamePassword(Map args) { args }
     def string(Map args) { args }
     def file(Map args) { args }

@@ -104,6 +104,39 @@ class HtmlReportCardsView implements Serializable {
     }
 
     @NonCPS
+    static String parallelLink() {
+        return "<div class='parallel-link' style='display:flex;align-items:center;gap:6px;height:14px;margin:1px 0;'><div style='flex:1;border-top:2px dashed #a78bfa;'></div><span style='font-size:0.6rem;font-weight:800;color:#6d28d9;letter-spacing:0.6px;white-space:nowrap;'>&#8741; AT THE SAME TIME</span><div style='flex:1;border-top:2px dashed #a78bfa;'></div></div>"
+    }
+
+    @NonCPS
+    static String parallelBanner(Map block) {
+        if (!block) return ''
+        List labels = []
+        for (def m : ((block.members ?: []) as List)) labels << HtmlReportCardsView.esc((m as Map).label as String)
+        long saved = (block.savedMs ?: 0L) as long
+        String savedHtml = saved >= 1000L ? " &bull; saved <b>${ReportViewModel.formatDuration(saved)}</b>" : ''
+        return "<div class='parallel-block' style='border:1px solid #c4b5fd;border-left:3px solid #7c3aed;background:#f5f3ff;padding:6px 10px;margin-bottom:4px;'>" +
+                "<div style='font-size:0.68rem;font-weight:800;color:#5b21b6;text-transform:uppercase;letter-spacing:0.5px;'>&#8741; Parallel block &middot; ${HtmlReportCardsView.esc(block.name as String)}</div>" +
+                "<div style='font-size:0.76rem;color:#3730a3;margin-top:2px;font-weight:600;'>${labels.join(' &#8741; ')}</div>" +
+                "<div style='font-size:0.7rem;color:#6b7280;margin-top:2px;'>${labels.size()} stages ran at the same time &bull; together <b>${ReportViewModel.formatDuration((block.togetherMs ?: 0L) as long)}</b> &bull; one after another <b>${ReportViewModel.formatDuration((block.oneByOneMs ?: 0L) as long)}</b>${savedHtml}</div></div>"
+    }
+
+    @NonCPS
+    static String parallelNote(Map parallel) {
+        List peers = []
+        for (def p : ((parallel.peers ?: []) as List)) peers << HtmlReportCardsView.esc(p as String)
+        long waited = (parallel.waitMs ?: 0L) as long
+        String wait = waited >= 1000L ? " &bull; waited <b>${ReportViewModel.formatDuration(waited)}</b> for ${HtmlReportCardsView.esc((parallel.waitFor ?: 'the unit tests') as String)}" : ''
+        return "<div class='parallel-note' style='margin-top:2px;padding-left:25px;font-size:0.7rem;color:#5b21b6;'><span style='font-weight:800;'>&#8741; in parallel</span> with ${peers.join(', ')}${wait}</div>"
+    }
+
+    @NonCPS
+    static String executionLine(List blocks) {
+        if (!blocks) return ''
+        return "\n<div style='margin-top:2px;opacity:0.7;font-size:0.75rem;'>${HtmlReportCardsView.esc(ReportViewModel.executionSummary(blocks))}</div>"
+    }
+
+    @NonCPS
     static String linkBtn(String url, String label) {
         return "<a href='${url}' target='_blank' style='display:inline-block;background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;border-radius:3px;padding:2px 7px;font-size:0.7rem;font-weight:600;text-decoration:none;margin-left:4px;'>${HtmlReportCardsView.esc(label)}</a>"
     }

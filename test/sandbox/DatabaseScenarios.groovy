@@ -40,8 +40,8 @@ String BUILD = 'Build artifact'
 String NIQ = 'Dependencies scan (Nexus IQ)'
 String SAST = 'SAST - Static Application Security Tests - HCL AppScan'
 String SONAR = 'SCA (SonarQube)'
-String STATIC = 'Static analysis'
-String DYNAMIC = 'Dynamic analysis'
+String STATIC = 'Static analysis (in parallel)'
+String DYNAMIC = 'Dynamic analysis (in parallel)'
 String SNAPSHOT = 'Nexus delivery (Static analysis passed)'
 String PULL = 'Download artifacts from Nexus Repo'
 String RD = 'Lower test region deployment'
@@ -343,12 +343,12 @@ List<Map> goldenSpecs = [
             Map alone = runDatabase(full + [name: 'D3 without the database service', layout: 'b', configure: { Map p -> p.remove('orders-db') }])
             Closure appCalls = { Map run ->
                 List<String> calls = ((run.j as FakeScript).calls as OwnedList).ownedBy('orders-app')
-                Closure login = { String call -> call.contains('asoc-api-key-login.json') || call.contains('Account/ApiKeyLogin') || call == 'withCredentials [asoc-functional-user-secret]' }
+                Closure login = { String call -> call.contains('asoc-api-key-login.json') || call.contains('Account/ApiKeyLogin') || call == 'withCredentials [asoc-functional-user-secret]' || call.startsWith('sh [OIS: ') }
                 (0..<calls.size()).findAll { !login(calls[it]) && !calls[it].contains('oneview_re') }.collect { calls[it].replace(',.dso-db', '').replaceAll(/(?<!\d)\d{13}(?!\d)/, '<ms>') }
             }
             List<String> mixed = appCalls(r)
             List<String> single = appCalls(alone)
-            check('D3: every orders-app call equals its call in a run without the database service, except .dso-db in APPSCAN_EXCLUDED_FOLDERS, the AppScan sign-in, which orders-db makes for both services with the one key of the functional user, and the report sent to OneView, which names every service',
+            check('D3: every orders-app call equals its call in a run without the database service, except .dso-db in APPSCAN_EXCLUDED_FOLDERS, the AppScan sign-in, which orders-db makes for both services with the one key of the functional user, the lookup in OIS, which the first service of the run prepares, and the report sent to OneView, which names every service',
                     mixed == single && ((r.j as FakeScript).calls as OwnedList).ownedBy('orders-app').any { it.contains('APPSCAN_EXCLUDED_FOLDERS=orders-db,node_modules,.dso-db') },
                     [mixed.size(), single.size()] + (0..<Math.min(mixed.size(), single.size())).findAll { mixed[it] != single[it] }.take(1).collect { [mixed[it], single[it]]*.take(300) })
             List gradle = (r.shells as List<Map>).findAll { (it.label as String).startsWith('Gradle: ') }
