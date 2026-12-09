@@ -324,11 +324,13 @@ check('the library bundles the library defaults that a run without a key can app
 
 Map fixtureApplied = runRepo('full', [projectNames: 'gui,backend-api', agentNames: ['linux-agent']], ['devsecops_config.yaml': configText])
 List bundledDiff = ['cfg', 'projectsAllCfg'].collectMany { String k -> differences(fixtureApplied[k], applied[k], k) }
-List otherDiff = bundledDiff.findAll { !(it ==~ /(cfg|projectsAllCfg\.[^.]+)\.(tools\.(liquibase|oracleJdbc|utplsql)|database|goldenFix\.ecosystems|asoc\.(keyId|token|credentialsType)|report|pluginRepositories|delivery\.release)[.:].*/ || it ==~ /(cfg|projectsAllCfg\.[^.]+)\.delivery: null <> \[release:\[[^\]]*\]\]/) }
+List otherDiff = bundledDiff.findAll { !(it ==~ /(cfg|projectsAllCfg\.[^.]+)\.(tools\.(liquibase|oracleJdbc|utplsql|dotnet)|database|goldenFix\.ecosystems|asoc\.(keyId|token|credentialsType)|report|pluginRepositories|delivery\.release)[.:].*/ || it ==~ /(cfg|projectsAllCfg\.[^.]+)\.delivery: null <> \[release:\[[^\]]*\]\]/) }
 Map bundledTools = (bundledDefaults.tools ?: [:]) as Map
-check('the bundled defaults hold the SQL and PL/SQL tools and the database block with the values of the code, and a run loads nothing else from them than the fixture defaults, apart from the AppScan key of the functional user, which the DevSecOps team fills in, with the kind of its credential, the minutes of the manual steps of the report, the plugin repositories of the BBH Nexus and the release repository of stage 12, empty in the bundled defaults',
+check('the bundled defaults hold the SQL and PL/SQL tools, the .NET build tools without a path and the database block with the values of the code, and a run loads nothing else from them than the fixture defaults, apart from the AppScan key of the functional user, which the DevSecOps team fills in, with the kind of its credential, the minutes of the manual steps of the report, the plugin repositories of the BBH Nexus and the release repository of stage 12, empty in the bundled defaults',
         bundledTools.liquibase == [home: '', url: '', sha256: '', javaVersion: 17] && bundledTools.oracleJdbc == [path: '', url: '', sha256: '']
                 && bundledTools.utplsql == [home: '', url: '', sha256: '']
+                && bundledTools.dotnet == [dotnetPath: '', msbuildPath: '', nugetPath: '', vstestPath: '', mstestPath: '', nunitPath: '', xunitPath: '',
+                                           opencoverPath: '', dotcoverPath: '', sonarScannerPath: '']
                 && bundledDefaults.database == [allowedTargets: [], package: [snapshotRepository: [id: '', url: ''], releaseRepository: [id: '', url: '']]]
                 && !fixtureApplied.error && !otherDiff
                 && ['cfg.tools.liquibase', 'cfg.tools.oracleJdbc', 'cfg.tools.utplsql', 'cfg.database'].every { String p -> bundledDiff.any { it.startsWith(p) } },

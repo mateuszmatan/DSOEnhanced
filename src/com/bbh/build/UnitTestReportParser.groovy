@@ -329,8 +329,11 @@ PYEOF
         String custom = ((state.cfg.build?.buildPath ?: '') as String).trim()
         if (custom) return windows ? custom.replace('/', '\\') : custom
         return windows
-                ? 'bin\\Release\\*.dll,bin\\Release\\*.exe,*\\bin\\Release\\*.dll,*\\bin\\Release\\*.exe,*.nupkg'
-                : '*/*/bin/Release/*.dll */bin/Release/*.dll bin/Release/*.dll *.nupkg'
+                ? 'bin\\Release\\*.dll,bin\\Release\\*.exe,*\\bin\\Release\\*.dll,*\\bin\\Release\\*.exe,' +
+                  'bin\\Release\\*\\*.dll,bin\\Release\\*\\*.exe,*\\bin\\Release\\*\\*.dll,*\\bin\\Release\\*\\*.exe,' +
+                  '*\\*\\bin\\Release\\*.dll,*\\*\\bin\\Release\\*.exe,*\\*\\bin\\Release\\*\\*.dll,*\\*\\bin\\Release\\*\\*.exe,*.nupkg'
+                : '*/*/bin/Release/*.dll */bin/Release/*.dll bin/Release/*.dll ' +
+                  '*/*/bin/Release/*/*.dll */bin/Release/*/*.dll bin/Release/*/*.dll *.nupkg'
     }
 
     @NonCPS

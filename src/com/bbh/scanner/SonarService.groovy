@@ -327,13 +327,10 @@ rm -f "\${_TMP}"
 
         List beginTokens = []
         if (classic) {
-            String scannerExe = ((sonarCfg.sonarScannerMsbuildPath ?: sonarDotnetCfg.scannerPath ?: '') as String).trim()
-            if (!scannerExe) scannerExe = os.isWindows() ? 'SonarScanner.MSBuild.exe' : 'sonar-scanner-msbuild'
-            beginTokens << scannerExe
+            Map scannerCfg = [sonarScannerPath: sonarCfg.sonarScannerMsbuildPath ?: sonarDotnetCfg.scannerPath ?: sonarDotnetCfg.sonarScannerPath]
+            beginTokens << dotnetRunner.tool('sonarScanner', scannerCfg, buildDotnetCfg)
         } else {
-            String dotnetExe = ((sonarDotnetCfg.dotnetPath ?: buildDotnetCfg.dotnetPath ?: '') as String).trim()
-            if (!dotnetExe) dotnetExe = os.isWindows() ? 'dotnet.exe' : 'dotnet'
-            beginTokens.addAll([dotnetExe, 'sonarscanner'])
+            beginTokens.addAll([dotnetRunner.tool('dotnet', sonarDotnetCfg, buildDotnetCfg), 'sonarscanner'])
         }
         beginTokens << 'begin'
         if (projectKey) beginTokens << "/k:${projectKey}".toString()
@@ -372,9 +369,11 @@ rm -f "\${_TMP}"
         if (compileCfg.rebuild == null) compileCfg.rebuild = true
 
         Closure invoke = {
-            execDotnetSonarStep(beginCmd, 'SonarQube .NET: begin')
-            dotnetRunner.build(compileCfg, tool)
-            execDotnetSonarStep(endCmd, 'SonarQube .NET: end')
+            dotnetRunner.withTools(compileCfg, tool) {
+                execDotnetSonarStep(beginCmd, 'SonarQube .NET: begin')
+                dotnetRunner.build(compileCfg, tool)
+                execDotnetSonarStep(endCmd, 'SonarQube .NET: end')
+            }
             if (addBadges) {
                 script.addSonarBadgesToDescription(sonarUrl, projectKey, fullBadges)
             }

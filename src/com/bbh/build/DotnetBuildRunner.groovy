@@ -10,12 +10,14 @@ class DotnetBuildRunner implements Serializable {
     private final OsHelper              os
     private final Map                   stateCfg
     private final DotnetProjectResolver resolver
+    private final DotnetToolLocator     locator
 
     DotnetBuildRunner(def script, OsHelper os, Map stateCfg = [:]) {
         this.script   = script
         this.os       = os
         this.stateCfg = stateCfg ?: [:]
         this.resolver = new DotnetProjectResolver(script, os, this.stateCfg)
+        this.locator  = new DotnetToolLocator(script, os, this.stateCfg)
     }
 
     void build(Map overrideCfg = null, String tool = 'dotnet') {
@@ -103,6 +105,18 @@ class DotnetBuildRunner implements Serializable {
         return resolver.resolveCoverageTool(cfg, buildCfg, runner)
     }
 
+    String tool(String name, Map cfg, Map buildCfg) {
+        return locator.executable(name, cfg, buildCfg)
+    }
+
+    boolean toolMissing(String name, Map cfg, Map buildCfg) {
+        return locator.missing(name, cfg, buildCfg)
+    }
+
+    def withTools(Map cfg, String tool, Closure body) {
+        return withToolEnvironment(cfg ?: [:], DotnetBuildRunner.toolCfg(stateCfg.build as Map, tool), body)
+    }
+
     @NonCPS
     static Map toolCfg(Map parentCfg, String tool) {
         return DotnetProjectResolver.toolCfg(parentCfg, tool)
@@ -116,7 +130,7 @@ class DotnetBuildRunner implements Serializable {
     }
 
     private void runDotnetBuild(Map cfg, Map baseCfg, String target, String configName) {
-        String dotnetExe = resolveExecutable(cfg.dotnetPath ?: baseCfg.dotnetPath, os.isWindows() ? 'dotnet.exe' : 'dotnet')
+        String dotnetExe = locator.executable('dotnet', cfg, baseCfg)
         String nugetConfig = ((cfg.nugetConfig ?: baseCfg.nugetConfig ?: '') as String).trim()
         boolean doRestore = BuildUtils.booleanValue(cfg.restore != null ? cfg.restore : baseCfg.restore, true)
         if (doRestore) {
@@ -152,7 +166,7 @@ class DotnetBuildRunner implements Serializable {
     private void runHybridBuild(Map cfg, Map baseCfg, String target, String configName) {
         boolean doRestore = BuildUtils.booleanValue(cfg.restore != null ? cfg.restore : baseCfg.restore, true)
         if (doRestore && resolver.hasSdkStyleProjects()) {
-            String dotnetExe = resolveExecutable(cfg.dotnetPath ?: baseCfg.dotnetPath, os.isWindows() ? 'dotnet.exe' : 'dotnet')
+            String dotnetExe = locator.executable('dotnet', cfg, baseCfg)
             List restoreTokens = [dotnetExe, 'restore']
             if (target) restoreTokens << target
             String nugetConfig = ((cfg.nugetConfig ?: baseCfg.nugetConfig ?: '') as String).trim()
@@ -163,19 +177,24 @@ class DotnetBuildRunner implements Serializable {
     }
 
     private void runMsbuildBuild(Map cfg, Map baseCfg, String target, String configName) {
-        String nugetExe = resolveExecutable(cfg.nugetPath ?: baseCfg.nugetPath, os.isWindows() ? 'nuget.exe' : 'nuget')
-        String msbuildExe = resolveExecutable(cfg.msbuildPath ?: baseCfg.msbuildPath, os.isWindows() ? 'MSBuild.exe' : 'msbuild')
+        String msbuildExe = locator.executable('msbuild', cfg, baseCfg)
         String nugetConfig = ((cfg.nugetConfig ?: baseCfg.nugetConfig ?: '') as String).trim()
         boolean doRestore = BuildUtils.booleanValue(cfg.restore != null ? cfg.restore : baseCfg.restore, true)
         boolean useMsbuildRestore = BuildUtils.booleanValue(cfg.useMsbuildRestore != null ? cfg.useMsbuildRestore : baseCfg.useMsbuildRestore, false)
+        boolean restoreSwitch = false
 
         if (doRestore && !useMsbuildRestore && resolver.shouldRunNugetRestore(target)) {
-            List restoreTokens = [nugetExe, 'restore']
-            if (target) restoreTokens << target
-            if (nugetConfig) restoreTokens.addAll(['-ConfigFile', nugetConfig])
-            restoreTokens << '-NonInteractive'
-            restoreTokens.addAll(BuildUtils.normalizeTokens(cfg.restoreFlags ?: baseCfg.restoreFlags))
-            execCommand(formatCommand(restoreTokens), 'NuGet restore')
+            if (os.isWindows() && locator.missing('nuget', cfg, baseCfg)) {
+                script.echo "[BUILD] nuget.exe was not found on this agent - MSBuild restores the packages (/restore /p:RestorePackagesConfig=true). Set build.dotnet.nugetPath or tools.dotnet.nugetPath to use nuget.exe."
+                restoreSwitch = true
+            } else {
+                List restoreTokens = [locator.executable('nuget', cfg, baseCfg), 'restore']
+                if (target) restoreTokens << target
+                if (nugetConfig) restoreTokens.addAll(['-ConfigFile', nugetConfig])
+                restoreTokens << '-NonInteractive'
+                restoreTokens.addAll(BuildUtils.normalizeTokens(cfg.restoreFlags ?: baseCfg.restoreFlags))
+                execCommand(formatCommand(restoreTokens), 'NuGet restore')
+            }
         }
 
         String msbuildTarget = ((cfg.msbuildTarget ?: baseCfg.msbuildTarget ?: '') as String).trim()
@@ -187,6 +206,7 @@ class DotnetBuildRunner implements Serializable {
 
         List buildTokens = [msbuildExe]
         if (target) buildTokens << target
+        if (restoreSwitch) buildTokens.addAll(['/restore', '/p:RestorePackagesConfig=true'])
         buildTokens.addAll(["/t:${msbuildTarget}", "/p:Configuration=${configName}"])
         String platform = ((cfg.platform ?: baseCfg.platform ?: '') as String).trim()
         if (platform) buildTokens << "/p:Platform=${platform}"
@@ -202,7 +222,7 @@ class DotnetBuildRunner implements Serializable {
     private void runCake(Map cfg, Map baseCfg, String configName, String cakeTarget) {
         String scriptFile = ((cfg.cakeScript ?: baseCfg.cakeScript ?: 'build.cake') as String).trim()
         String target = ((cfg.cakeTarget ?: cakeTarget) as String).trim()
-        String dotnetExe = resolveExecutable(cfg.dotnetPath ?: baseCfg.dotnetPath, os.isWindows() ? 'dotnet.exe' : 'dotnet')
+        String dotnetExe = locator.executable('dotnet', cfg, baseCfg)
         List tokens = [dotnetExe, 'cake', scriptFile, "--target=${target}", "--configuration=${configName}"]
         tokens.addAll(BuildUtils.normalizeTokens(cfg.flags))
         execCommand(formatCommand(tokens), "Cake ${target}")
@@ -217,24 +237,24 @@ class DotnetBuildRunner implements Serializable {
     }
 
     private void runDotnetTest(Map cfg, Map buildCfg, String target, String configName) {
-        String dotnetExe = resolveExecutable(cfg.dotnetPath ?: buildCfg?.dotnetPath, os.isWindows() ? 'dotnet.exe' : 'dotnet')
+        String dotnetExe = locator.executable('dotnet', cfg, buildCfg)
         String resultsDir = ((cfg.resultsDirectory ?: 'TestResults') as String).trim()
         String covTool = resolveCoverageTool(cfg, buildCfg, 'dotnet')
-        List tokens = [dotnetExe, 'test']
-        if (target) tokens << target
-        tokens.addAll(['--configuration', configName, '--logger', 'trx;LogFileName=test-results.trx', '--results-directory', resultsDir])
+        List args = ['test']
+        if (target) args << target
+        args.addAll(['--configuration', configName, '--logger', 'trx;LogFileName=test-results.trx', '--results-directory', resultsDir])
         String collector = DotnetBuildRunner.coverletCollector(covTool)
-        if (collector) tokens.addAll(['--collect', collector])
-        tokens.addAll(BuildUtils.normalizeTokens(cfg.flags))
+        if (collector) args.addAll(['--collect', collector])
+        args.addAll(BuildUtils.normalizeTokens(cfg.flags))
         if (covTool == 'opencover' && os.isWindows()) {
-            wrapWithOpenCover(dotnetExe, tokens.subList(1, tokens.size()), cfg)
+            wrapWithOpenCover(dotnetExe, args, cfg, buildCfg)
             return
         }
         if (covTool == 'dotcover') {
-            wrapWithDotCover(dotnetExe, tokens.subList(1, tokens.size()), cfg)
+            wrapWithDotCover(dotnetExe, args, cfg, buildCfg)
             return
         }
-        execCommand(formatCommand(tokens), 'dotnet test')
+        execCommand(formatCommand([dotnetExe] + args), 'dotnet test')
     }
 
     private void runConsoleTestRunner(String runner, Map cfg, Map buildCfg, List<String> assemblies) {
@@ -243,30 +263,30 @@ class DotnetBuildRunner implements Serializable {
         List args
         String label
         if (runner == 'mstest') {
-            exe = resolveExecutable(cfg.mstestPath ?: buildCfg?.mstestPath, os.isWindows() ? 'MSTest.exe' : 'mstest')
+            exe = locator.executable('mstest', cfg, buildCfg)
             args = assemblies.collect { "/testcontainer:${it}".toString() } + ["/resultsfile:${resultsDir}/test-results.trx".toString()]
             label = 'MSTest unit tests'
         } else if (runner == 'nunit') {
-            exe = resolveExecutable(cfg.nunitPath ?: buildCfg?.nunitPath, os.isWindows() ? 'nunit3-console.exe' : 'nunit3-console')
+            exe = locator.executable('nunit', cfg, buildCfg)
             args = assemblies + ["--result=${resultsDir}/test-results.xml".toString()]
             label = 'NUnit unit tests'
         } else if (runner == 'xunit') {
-            exe = resolveExecutable(cfg.xunitPath ?: buildCfg?.xunitPath, os.isWindows() ? 'xunit.console.exe' : 'xunit.console')
+            exe = locator.executable('xunit', cfg, buildCfg)
             args = assemblies + ['-xml', "${resultsDir}/test-results.xml".toString()]
             label = 'xUnit unit tests'
         } else {
-            exe = resolveExecutable(cfg.vstestPath ?: buildCfg?.vstestPath, os.isWindows() ? 'vstest.console.exe' : 'vstest.console')
+            exe = locator.executable('vstest', cfg, buildCfg)
             args = assemblies + ['/Logger:trx;LogFileName=test-results.trx', "/ResultsDirectory:${resultsDir}".toString()]
             label = 'VSTest unit tests'
         }
         args.addAll(BuildUtils.normalizeTokens(cfg.flags))
         String covTool = resolveCoverageTool(cfg, buildCfg, runner)
         if (covTool == 'opencover' && os.isWindows()) {
-            wrapWithOpenCover(exe, args, cfg)
+            wrapWithOpenCover(exe, args, cfg, buildCfg)
             return
         }
         if (covTool == 'dotcover') {
-            wrapWithDotCover(exe, args, cfg)
+            wrapWithDotCover(exe, args, cfg, buildCfg)
             return
         }
         String collector = DotnetBuildRunner.coverletCollector(covTool)
@@ -274,9 +294,8 @@ class DotnetBuildRunner implements Serializable {
         execCommand(formatCommand([exe] + args), label)
     }
 
-    private void wrapWithOpenCover(String targetExe, List targetArgsList, Map cfg) {
-        String opencoverPath = ((cfg.opencoverPath ?: '') as String).trim()
-        String openCoverExe = resolveExecutable(opencoverPath, 'OpenCover.Console.exe')
+    private void wrapWithOpenCover(String targetExe, List targetArgsList, Map cfg, Map buildCfg) {
+        String openCoverExe = locator.executable('opencover', cfg, buildCfg)
         String targetArgs = targetArgsList.collect { BuildUtils.cmdQuoteIfNeeded(it as String) }.join(' ')
         String coverOut = ((cfg.opencoverOutput ?: 'coverage.opencover.xml') as String).trim()
         List ocTokens = [openCoverExe, '-register:user', "-target:${targetExe}", "-targetargs:${targetArgs}", "-output:${coverOut}"]
@@ -284,8 +303,8 @@ class DotnetBuildRunner implements Serializable {
         execCommand(formatCommand(ocTokens), 'VSTest + OpenCover')
     }
 
-    private void wrapWithDotCover(String targetExe, List targetArgsList, Map cfg) {
-        String dotCoverExe = resolveExecutable(cfg.dotcoverPath, os.isWindows() ? 'dotCover.exe' : 'dotCover')
+    private void wrapWithDotCover(String targetExe, List targetArgsList, Map cfg, Map buildCfg) {
+        String dotCoverExe = locator.executable('dotcover', cfg, buildCfg)
         String targetArgs = targetArgsList.collect { BuildUtils.cmdQuoteIfNeeded(it as String) }.join(' ')
         String coverOut = ((cfg.dotcoverOutput ?: cfg.opencoverOutput ?: 'coverage.opencover.xml') as String).trim()
         List dcTokens = [dotCoverExe, 'cover', "/TargetExecutable=${targetExe}", "/TargetArguments=${targetArgs}", "/Output=${coverOut}", '/ReportType=DetailedXML']
@@ -312,28 +331,26 @@ class DotnetBuildRunner implements Serializable {
         String sep = os.isWindows() ? ';' : ':'
         String pathJoiner = os.isWindows() ? '\\' : '/'
 
-        for (String pathKey : ['dotnetPath', 'msbuildPath', 'nugetPath', 'vstestPath', 'mstestPath', 'nunitPath', 'xunitPath']) {
-            String val = ((cfg?.get(pathKey) ?: baseCfg?.get(pathKey) ?: '') as String).trim()
-            if (val) {
-                String dirPart = DotnetBuildRunner.isBinaryPath(val) ? DotnetBuildRunner.parentDir(val) : val
-                if (dirPart && !pathParts.contains(dirPart)) pathParts << dirPart
-                if (pathKey == 'dotnetPath' && !DotnetBuildRunner.isBinaryPath(val)) {
-                    extraEnv << "DOTNET_ROOT=${val}".toString()
-                }
-            }
-        }
         for (String toolNameKey : ['msbuildInstallationName', 'dotnetInstallationName', 'installationName']) {
             String inst = ((cfg?.get(toolNameKey) ?: baseCfg?.get(toolNameKey) ?: '') as String).trim()
             if (inst) {
                 String toolHome = (script.tool(name: inst) ?: '') as String
                 if (toolHome) {
+                    locator.useInstallations()
                     pathParts << toolHome
                     pathParts << "${toolHome}${pathJoiner}bin".toString()
                 }
             }
         }
+        for (Map found : locator.onPath(cfg, baseCfg)) {
+            String dirPart = (found.dir ?: '') as String
+            if (dirPart && !pathParts.contains(dirPart)) pathParts.add(0, dirPart)
+            if (found.tool == 'dotnet' && found.root) extraEnv << "DOTNET_ROOT=${found.root}".toString()
+        }
+        String currentPath = (script.env.PATH ?: '') as String
+        List<String> onPath = currentPath.tokenize(sep)
+        pathParts = pathParts.findAll { String part -> !onPath.contains(part) }
         if (pathParts) {
-            String currentPath = (script.env.PATH ?: '') as String
             extraEnv << ("PATH=${pathParts.join(sep)}${currentPath ? sep + currentPath : ''}").toString()
         }
         if (baseCfg?.env instanceof Map) {
@@ -358,28 +375,6 @@ class DotnetBuildRunner implements Serializable {
         } else {
             BuildUtils.execSh(script, cmd, label, false)
         }
-    }
-
-    @NonCPS
-    private String resolveExecutable(def configured, String fallbackName) {
-        String trimmed = ((configured ?: '') as String).trim()
-        if (!trimmed) return fallbackName
-        if (DotnetBuildRunner.isBinaryPath(trimmed.toLowerCase())) return trimmed
-        String sep = os.isWindows() ? '\\' : '/'
-        return (trimmed.endsWith('/') || trimmed.endsWith('\\')) ? "${trimmed}${fallbackName}" : "${trimmed}${sep}${fallbackName}"
-    }
-
-    @NonCPS
-    private static boolean isBinaryPath(String val) {
-        String low = (val ?: '').trim().toLowerCase()
-        return low.endsWith('.exe') || low.endsWith('.bat') || low.endsWith('.cmd') || low.endsWith('/dotnet') || low.endsWith('/msbuild') || low.endsWith('/nuget')
-    }
-
-    @NonCPS
-    private static String parentDir(String path) {
-        String norm = (path ?: '').replace('\\', '/')
-        int idx = norm.lastIndexOf('/')
-        return idx > 0 ? path.substring(0, idx) : ''
     }
 
     private String formatCommand(List tokens) {
