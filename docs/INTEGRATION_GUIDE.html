@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DevSecOps Integration Guide - BBH DevSecOps</title>
+  <style>
+:root {
+  --primary: #0a2540;
+  --primary-light: #1e3a8a;
+  --primary-accent: #2563eb;
+  --bg-main: #f8fafc;
+  --bg-card: #ffffff;
+  --border: #e2e8f0;
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --code-bg: #0f172a;
+  --code-inline-bg: #f1f5f9;
+  --tag-bg: #e0f2fe;
+  --tag-text: #0369a1;
+  --sidebar-w: 300px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  line-height: 1.65;
+  font-size: 15px;
+}
+
+.layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* Sidebar Navigation */
+.sidebar {
+  width: var(--sidebar-w);
+  background: #0f172a;
+  color: #e2e8f0;
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow-y: auto;
+  padding: 24px 18px;
+  border-right: 1px solid #1e293b;
+  z-index: 100;
+}
+
+.sidebar-brand {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #38bdf8;
+  letter-spacing: -0.3px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.sidebar-subbrand {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 24px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #334155;
+}
+
+.sidebar-nav {
+  list-style: none;
+}
+
+.sidebar-nav li {
+  margin-bottom: 6px;
+}
+
+.sidebar-nav a {
+  display: block;
+  color: #cbd5e1;
+  text-decoration: none;
+  font-size: 0.84rem;
+  padding: 7px 10px;
+  border-radius: 5px;
+  transition: all 0.15s ease;
+  line-height: 1.35;
+}
+
+.sidebar-nav a:hover {
+  background: #1e293b;
+  color: #38bdf8;
+  transform: translateX(3px);
+}
+
+/* Main Content Area */
+.main-wrapper {
+  margin-left: var(--sidebar-w);
+  flex: 1;
+  max-width: calc(100% - var(--sidebar-w));
+  padding: 36px 48px 80px;
+}
+
+.content-container {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+/* Header Banner */
+.doc-header {
+  background: linear-gradient(135deg, #0a2540 0%, #1e3a8a 100%);
+  color: #ffffff;
+  padding: 36px 40px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(10, 37, 64, 0.12);
+  margin-bottom: 36px;
+}
+
+.doc-header h1 {
+  font-size: 2.1rem;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  margin-bottom: 10px;
+}
+
+.doc-header p {
+  font-size: 1.02rem;
+  color: #e0e7ff;
+  max-width: 880px;
+  line-height: 1.6;
+}
+
+.doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: 0.82rem;
+}
+
+.meta-chip {
+  background: rgba(255, 255, 255, 0.15);
+  padding: 4px 12px;
+  border-radius: 20px;
+  color: #ffffff;
+  font-weight: 500;
+}
+
+/* Content Typography & Cards */
+.doc-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 32px 36px;
+  margin-bottom: 28px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+h2 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin-top: 24px;
+  margin-bottom: 14px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  margin-top: 20px;
+  margin-bottom: 10px;
+}
+
+h4 {
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #334155;
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+
+p {
+  margin-bottom: 12px;
+}
+
+ul, ol {
+  margin: 10px 0 16px 24px;
+}
+
+li {
+  margin-bottom: 6px;
+}
+
+/* Badges and Tags */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.badge-required { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+.badge-optional { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.badge-default  { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+.badge-portal   { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+.badge-keyless  { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+
+/* Tables */
+.doc-card img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 16px 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+  margin: 16px 0 24px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  background: #ffffff;
+}
+
+th {
+  background: #f8fafc;
+  color: #334155;
+  font-weight: 600;
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 2px solid var(--border);
+  white-space: nowrap;
+}
+
+td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+tr:nth-child(even) td {
+  background: #fcfcfd;
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+/* Callouts / Alerts */
+.callout {
+  border-radius: 6px;
+  padding: 16px 20px;
+  margin: 18px 0;
+  border-left: 4px solid;
+  font-size: 0.9rem;
+}
+
+.callout-header {
+  font-weight: 700;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.callout-note {
+  background: #eff6ff;
+  border-left-color: #3b82f6;
+  color: #1e40af;
+}
+
+.callout-tip {
+  background: #f0fdf4;
+  border-left-color: #22c55e;
+  color: #166534;
+}
+
+.callout-important {
+  background: #fffbeb;
+  border-left-color: #f59e0b;
+  color: #92400e;
+}
+
+.callout-warning {
+  background: #fef2f2;
+  border-left-color: #ef4444;
+  color: #991b1b;
+}
+
+.callout-body p {
+  margin-bottom: 6px;
+}
+.callout-body p:last-child {
+  margin-bottom: 0;
+}
+
+/* Code Blocks */
+code {
+  background: var(--code-inline-bg);
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.84rem;
+}
+
+pre {
+  background: var(--code-bg);
+  border-radius: 6px;
+  padding: 18px 22px;
+  overflow-x: auto;
+  margin: 14px 0 20px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #f8fafc;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+/* Footer */
+.doc-footer {
+  text-align: center;
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+@media (max-width: 900px) {
+  .sidebar { display: none; }
+  .main-wrapper { margin-left: 0; max-width: 100%; padding: 20px 16px; }
+  .doc-header { padding: 24px 20px; }
+  .doc-card { padding: 20px; }
+}
+</style>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        BBH DevSecOps
+      </div>
+      <div class="sidebar-subbrand">From the Code to the Higher Test Environment</div>
+      <ul class="sidebar-nav">
+        <li><a href='#contents' >Contents</a></li>
+<li><a href='#1-choose-how-to-integrate' ><span style='color:#94a3b8;font-weight:600;'>1.</span> Choose How to Integrate</a></li>
+<li><a href='#2-with-the-portal-or-without-it' ><span style='color:#94a3b8;font-weight:600;'>2.</span> With the Portal or Without It</a></li>
+<li><a href='#3-tutorial-integrate-with-the-portal' ><span style='color:#94a3b8;font-weight:600;'>3.</span> Tutorial: Integrate With the Portal</a></li>
+<li><a href='#step-1-set-the-service-up-in-oneview' style='padding-left: 20px; font-size: 0.8rem;'>Step 1: Set the service up in OneView</a></li>
+<li><a href='#step-2-copy-the-jenkinsfile' style='padding-left: 20px; font-size: 0.8rem;'>Step 2: Copy the Jenkinsfile</a></li>
+<li><a href='#step-3-create-the-jenkins-job' style='padding-left: 20px; font-size: 0.8rem;'>Step 3: Create the Jenkins job</a></li>
+<li><a href='#step-4-run-it' style='padding-left: 20px; font-size: 0.8rem;'>Step 4: Run it</a></li>
+<li><a href='#step-5-reach-the-higher-test-environment' style='padding-left: 20px; font-size: 0.8rem;'>Step 5: Reach the higher test environment</a></li>
+<li><a href='#changing-a-setting-later' style='padding-left: 20px; font-size: 0.8rem;'>Changing a setting later</a></li>
+<li><a href='#4-tutorial-integrate-without-the-portal' ><span style='color:#94a3b8;font-weight:600;'>4.</span> Tutorial: Integrate Without the Portal</a></li>
+<li><a href='#step-1-write-devsecops_configyaml' style='padding-left: 20px; font-size: 0.8rem;'>Step 1: Write devsecops_config.yaml</a></li>
+<li><a href='#step-2-write-the-jenkinsfile' style='padding-left: 20px; font-size: 0.8rem;'>Step 2: Write the Jenkinsfile</a></li>
+<li><a href='#step-3-create-the-jenkins-job' style='padding-left: 20px; font-size: 0.8rem;'>Step 3: Create the Jenkins job</a></li>
+<li><a href='#step-4-run-it' style='padding-left: 20px; font-size: 0.8rem;'>Step 4: Run it</a></li>
+<li><a href='#step-5-reach-the-higher-test-environment' style='padding-left: 20px; font-size: 0.8rem;'>Step 5: Reach the higher test environment</a></li>
+<li><a href='#two-jobs-instead-of-one' style='padding-left: 20px; font-size: 0.8rem;'>Two jobs instead of one</a></li>
+<li><a href='#5-the-five-pipelines-of-the-library' ><span style='color:#94a3b8;font-weight:600;'>5.</span> The Five Pipelines of the Library</a></li>
+<li><a href='#full-pipeline-devsecopspipeline' style='padding-left: 20px; font-size: 0.8rem;'>Full pipeline: devSecOpsPipeline</a></li>
+<li><a href='#security-pipeline-devsecopssecuritypipeline' style='padding-left: 20px; font-size: 0.8rem;'>Security pipeline: devSecOpsSecurityPipeline</a></li>
+<li><a href='#extended-pipeline-devsecopsextendedpipeline' style='padding-left: 20px; font-size: 0.8rem;'>Extended pipeline: devSecOpsExtendedPipeline</a></li>
+<li><a href='#sast-scanning-pipeline-devsecopssastscanningpipeline' style='padding-left: 20px; font-size: 0.8rem;'>SAST scanning pipeline: devSecOpsSASTScanningPipeline</a></li>
+<li><a href='#nexus-iq-goldenfix-pipeline-devsecopsnexusiqgoldenfixpipeline' style='padding-left: 20px; font-size: 0.8rem;'>Nexus IQ GoldenFix pipeline: devSecOpsNexusIqGoldenFixPipeline</a></li>
+<li><a href='#6-add-the-devsecops-calls-to-a-pipeline-that-exists' ><span style='color:#94a3b8;font-weight:600;'>6.</span> Add the DevSecOps Calls to a Pipeline That Exists</a></li>
+<li><a href='#with-the-portal-devsecopsstepapi' style='padding-left: 20px; font-size: 0.8rem;'>With the portal: devSecOpsStepApi</a></li>
+<li><a href='#without-the-portal-devsecopsapi-and-devsecopssteps' style='padding-left: 20px; font-size: 0.8rem;'>Without the portal: devSecOpsApi and devSecOpsSteps</a></li>
+<li><a href='#rules-for-a-pipeline-of-your-own' style='padding-left: 20px; font-size: 0.8rem;'>Rules for a pipeline of your own</a></li>
+<li><a href='#7-which-calls-are-required' ><span style='color:#94a3b8;font-weight:600;'>7.</span> Which Calls Are Required</a></li>
+<li><a href='#the-steps-the-release-gate-needs-by-pipeline-type' style='padding-left: 20px; font-size: 0.8rem;'>The steps the release gate needs, by pipeline type</a></li>
+<li><a href='#8-c-and-net-services-the-build-tools-and-their-paths' ><span style='color:#94a3b8;font-weight:600;'>8.</span> C# and .NET Services: the Build Tools and Their Paths</a></li>
+<li><a href='#where-the-library-looks-for-a-tool' style='padding-left: 20px; font-size: 0.8rem;'>Where the library looks for a tool</a></li>
+<li><a href='#with-the-portal' style='padding-left: 20px; font-size: 0.8rem;'>With the portal</a></li>
+<li><a href='#without-the-portal' style='padding-left: 20px; font-size: 0.8rem;'>Without the portal</a></li>
+<li><a href='#what-else-the-library-does-for-a-net-service' style='padding-left: 20px; font-size: 0.8rem;'>What else the library does for a .NET service</a></li>
+<li><a href='#9-the-first-run' ><span style='color:#94a3b8;font-weight:600;'>9.</span> The First Run</a></li>
+<li><a href='#10-where-to-read-more' ><span style='color:#94a3b8;font-weight:600;'>10.</span> Where to Read More</a></li>
+      </ul>
+    </aside>
+
+    <main class="main-wrapper">
+      <div class="content-container">
+        <header class="doc-header">
+          <h1>DevSecOps Integration Guide</h1>
+          <p>From the Code to the Higher Test Environment</p>
+          <div class="doc-meta">
+            <span class="meta-chip">Brown Brothers Harriman</span>
+            <span class="meta-chip">DevSecOps Shared Library</span>
+            <span class="meta-chip">Developer Guide</span>
+            <span class="meta-chip">Enterprise Standard</span>
+          </div>
+        </header>
+
+        <div class="doc-card">
+          <h1 id="integration-guide-from-the-code-to-the-higher-test-environment">Integration Guide: From the Code to the Higher Test Environment</h1>
+<p>This guide is for a developer who brings a service into the DevSecOps pipelines of BBH. It shows, for every pipeline type and for a pipeline of the team's own design, which DevSecOps calls a <code>Jenkinsfile</code> makes on the way from the code in Bitbucket to the higher test environment, which of them are required, and how to set a service up with ITSS COE OneView (the portal) and without it.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#1-choose-how-to-integrate">1. Choose How to Integrate</a></li>
+<li><a href="#2-with-the-portal-or-without-it">2. With the Portal or Without It</a></li>
+<li><a href="#3-tutorial-integrate-with-the-portal">3. Tutorial: Integrate With the Portal</a></li>
+<li><a href="#4-tutorial-integrate-without-the-portal">4. Tutorial: Integrate Without the Portal</a></li>
+<li><a href="#5-the-five-pipelines-of-the-library">5. The Five Pipelines of the Library</a></li>
+<li><a href="#6-add-the-devsecops-calls-to-a-pipeline-that-exists">6. Add the DevSecOps Calls to a Pipeline That Exists</a></li>
+<li><a href="#7-which-calls-are-required">7. Which Calls Are Required</a></li>
+<li><a href="#8-c-and-net-services-the-build-tools-and-their-paths">8. C# and .NET Services: the Build Tools and Their Paths</a></li>
+<li><a href="#9-the-first-run">9. The First Run</a></li>
+<li><a href="#10-where-to-read-more">10. Where to Read More</a></li>
+</ul>
+<hr />
+<h2 id="1-choose-how-to-integrate">1. Choose How to Integrate</h2>
+<p><a href="diagrams/integration-overview.svg"><img alt="From the code to the higher test environment: which pipeline covers which part" src="diagrams/integration-overview.svg" /></a></p>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Your situation</th>
+<th style="text-align: left;">Use</th>
+<th style="text-align: left;">In the Jenkinsfile</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A new service, or a service whose Jenkins pipeline only builds and deploys</td>
+<td style="text-align: left;">One of the five pipelines of the library</td>
+<td style="text-align: left;">One call, see <a href="#5-the-five-pipelines-of-the-library">chapter 5</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">Every commit should be checked fast, the tests against a test region take long</td>
+<td style="text-align: left;">Security pipeline for every commit, extended pipeline after it</td>
+<td style="text-align: left;">One call in each of two Jenkinsfiles</td>
+</tr>
+<tr>
+<td style="text-align: left;">One Jenkins job from the code to the higher test environment</td>
+<td style="text-align: left;">Full pipeline</td>
+<td style="text-align: left;">One call</td>
+</tr>
+<tr>
+<td style="text-align: left;">Only a nightly AppScan scan, or only the dependency scan with GoldenFix pull requests</td>
+<td style="text-align: left;">SAST scanning pipeline, Nexus IQ GoldenFix pipeline</td>
+<td style="text-align: left;">One call</td>
+</tr>
+<tr>
+<td style="text-align: left;">The team has a pipeline with stages of its own, or needs another order of the stages</td>
+<td style="text-align: left;">A pipeline of your own with the steps of the library</td>
+<td style="text-align: left;">One call for each step, see <a href="#6-add-the-devsecops-calls-to-a-pipeline-that-exists">chapter 6</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>The five pipelines run their stages in a fixed order and need no knowledge of the steps. Take a pipeline of your own only when a stage of the team has to run between the stages of the library, or the order has to differ.</p>
+<hr />
+<h2 id="2-with-the-portal-or-without-it">2. With the Portal or Without It</h2>
+<p>Both ways run the same stages with the same settings. They differ in where the settings of a service live and what the <code>Jenkinsfile</code> carries.</p>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">With the portal (ITSS COE OneView)</th>
+<th style="text-align: left;">Without the portal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Settings of the service</td>
+<td style="text-align: left;">In OneView, area DevSecOps: the service form, with the Library defaults of the DevSecOps team behind every empty field</td>
+<td style="text-align: left;"><code>devsecops_config.yaml</code> at the root of the repository (else <code>config.yaml</code>), with <code>defaults.yaml</code> of the library behind every key that is left out</td>
+</tr>
+<tr>
+<td style="text-align: left;">The Jenkinsfile names</td>
+<td style="text-align: left;">The pipeline key of OneView: <code>pipelineKey: '&lt;key&gt;'</code>, or <code>pipelineKeys: [...]</code> for several services of one repository</td>
+<td style="text-align: left;">The services and the agents: <code>projectNames: 'backend-api'</code>, <code>agentNames: ['linux-agent']</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Branch of the library</td>
+<td style="text-align: left;"><code>main</code></td>
+<td style="text-align: left;"><code>DSOEnhancedWithoutPortal</code>; a Jenkinsfile without a key also works on <code>main</code>, unless Jenkins sets <code>DSO_REQUIRE_PIPELINE_KEY=true</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Jenkins needs</td>
+<td style="text-align: left;">The global environment variable <code>ONEVIEW_URL</code> with the address of OneView</td>
+<td style="text-align: left;">Nothing for the portal</td>
+</tr>
+<tr>
+<td style="text-align: left;">Pipeline type</td>
+<td style="text-align: left;">Taken from the key: OneView knows which pipeline the key belongs to</td>
+<td style="text-align: left;">The entry point of the Jenkinsfile</td>
+</tr>
+<tr>
+<td style="text-align: left;">Report of a run</td>
+<td style="text-align: left;">In the Jenkins build and on the pipeline page of OneView</td>
+<td style="text-align: left;">In the Jenkins build</td>
+</tr>
+<tr>
+<td style="text-align: left;">A pipeline of your own</td>
+<td style="text-align: left;"><code>devSecOpsStepApi</code>: every call carries the key, OneView is asked before every step, the release gate needs the steps of the pipeline type</td>
+<td style="text-align: left;"><code>devSecOpsApi</code> and <code>devSecOpsSteps</code>: the same steps, without a key</td>
+</tr>
+</tbody>
+</table></div>
+<p>A team can start without the portal and move to it later: <em>Import devsecops_config.yaml</em> of the service form in OneView reads the file, and the Jenkinsfile then changes from the names of the services to the key. The way back is the download <em>Settings sent to Jenkins (devsecops_config.yaml)</em> of the product page and the menu entry <em>Jenkinsfile without a key</em> of the pipeline.</p>
+<hr />
+<h2 id="3-tutorial-integrate-with-the-portal">3. Tutorial: Integrate With the Portal</h2>
+<p>What you need before you start: the Bitbucket repository of the service, its AppScan application ID (the DevSecOps team gives it to you), and a Jenkins on which an administrator has registered the library as <code>DevSecOpsJenkinsLibrary</code> and set <code>ONEVIEW_URL</code>.</p>
+<h3 id="step-1-set-the-service-up-in-oneview">Step 1: Set the service up in OneView</h3>
+<ol>
+<li>Open OneView, area DevSecOps, and start <strong>Self-service</strong>. It has five steps: Product, Pipeline, Services, Review and Next steps.</li>
+<li>Choose or create the product, then choose the pipeline: SAST, OSA (Nexus IQ with GoldenFix), Security or Full. For the whole way from the code to the higher test environment that is the Full pipeline. An Extended pipeline for the Security pipeline of a service is added afterwards with <em>Add pipeline</em> on the product page.</li>
+<li>In the step Services, give the name of the service and its <strong>Repository URL</strong>, and click <strong>Read sources and autofill</strong>. OneView reads the repository and fills in the build tool, the build and unit test commands, the Node.js build switch and the deployment target; the list below the button says what it filled in and why.</li>
+<li>Fill in what the read cannot know: the AppScan application ID, and for a pipeline that deploys, the deployment target and the test jobs. A field you leave empty takes the Library default, which the hint under the field shows.</li>
+<li>Check the Review and save. Each service gets its pipeline with a pipeline key.</li>
+</ol>
+<h3 id="step-2-copy-the-jenkinsfile">Step 2: Copy the Jenkinsfile</h3>
+<p>The step Next steps shows the Jenkinsfile of each service; the pipeline page and the product page show it at any time. It holds the name of the library and the key, nothing else:</p>
+<pre><code class="language-groovy">@Library('DevSecOpsJenkinsLibrary') _
+
+devSecOpsPipeline(pipelineKey: '&lt;pipeline key&gt;')
+</code></pre>
+<p>Commit it as <code>Jenkinsfile</code> at the root of the repository of the service. The key is a secret of the pipeline, not of a person: it is safe in the repository, and OneView can regenerate it.</p>
+<h3 id="step-3-create-the-jenkins-job">Step 3: Create the Jenkins job</h3>
+<p>In the Next steps choose <strong>OneView creates the Jenkins jobs</strong> and click <strong>Create the Jenkins jobs</strong>, or choose <strong>I ask my Jenkins administrator</strong> and pass on the job names the step lists. Each job is a Pipeline job that reads the Jenkinsfile from the repository (Pipeline script from SCM).</p>
+<h3 id="step-4-run-it">Step 4: Run it</h3>
+<ol>
+<li>Open the job, choose <strong>Build with Parameters</strong>, pick an agent and start it.</li>
+<li>The console shows an <code>[ONEVIEW]</code> line for the key, with the services OneView configured for it, then the stages in the order of <a href="#5-the-five-pipelines-of-the-library">chapter 5</a>. The whole key is never printed, only its first and last characters.</li>
+<li>After the run, the report is in the build (<em>Pipeline Report</em>) and on the pipeline page of OneView, which also shows the release gate of the run.</li>
+</ol>
+<h3 id="step-5-reach-the-higher-test-environment">Step 5: Reach the higher test environment</h3>
+<p>The deployment to the higher test environment (QC) runs only when the build parameter <code>DEPLOY_HIGHER_ENV</code> is ticked and the release gate is open: every earlier stage is green and no scanner count is above the policy. Tick the parameter for the build that should be promoted. A build with the gate closed releases nothing and deploys nothing to QC, and the report names each violation.</p>
+<h3 id="changing-a-setting-later">Changing a setting later</h3>
+<p>Change it in OneView. The next build reads the configuration again; the Jenkinsfile stays as it is.</p>
+<hr />
+<h2 id="4-tutorial-integrate-without-the-portal">4. Tutorial: Integrate Without the Portal</h2>
+<p>What you need before you start: the Bitbucket repository of the service, its AppScan application ID, and a Jenkins on which an administrator has registered the library as <code>DevSecOpsJenkinsLibrary</code>.</p>
+<h3 id="step-1-write-devsecops_configyaml">Step 1: Write devsecops_config.yaml</h3>
+<p>Commit <code>devsecops_config.yaml</code> at the root of the repository. The shortest file names the service and its AppScan application ID; the library reads the rest from the repository (build tool, commands, deployment target, SonarQube key) and from its defaults:</p>
+<pre><code class="language-yaml">projects:
+  backend-api:
+    appId: &quot;&lt;AppScan application ID&gt;&quot;
+</code></pre>
+<p>A pipeline that deploys and tests also needs the <code>deploy</code>, <code>tests</code> and <code>dast</code> blocks of the service. <code>devsecops_config.yaml.template</code> of the library lists every key with its meaning, and chapter 13 of the user guide without the portal explains them.</p>
+<h3 id="step-2-write-the-jenkinsfile">Step 2: Write the Jenkinsfile</h3>
+<p>Commit <code>Jenkinsfile</code> at the root of the repository. It names the services of the run, as they are named in <code>devsecops_config.yaml</code>, and the Jenkins agents:</p>
+<pre><code class="language-groovy">@Library('DevSecOpsJenkinsLibrary') _
+
+devSecOpsPipeline(
+    projectNames: 'backend-api',
+    agentNames:   ['linux-agent']
+)
+</code></pre>
+<p><code>projectNames</code> takes several services separated by commas. <code>agentNames</code> is required; the first agent is the default of the build parameter <code>AGENT_NAME</code>.</p>
+<h3 id="step-3-create-the-jenkins-job_1">Step 3: Create the Jenkins job</h3>
+<p>Ask the Jenkins administrator for a Pipeline job that reads the Jenkinsfile from the repository (Pipeline script from SCM), or create it yourself where you may.</p>
+<h3 id="step-4-run-it_1">Step 4: Run it</h3>
+<ol>
+<li>Open the job, choose <strong>Build with Parameters</strong>, pick an agent and start it.</li>
+<li>The console shows <code>[INIT]</code> lines while the library reads <code>devsecops_config.yaml</code>. An <code>[INIT] [WARN]</code> line names a value that was wrong and the default used for it; an <code>[INIT] [INFO]</code> line names a key that equals the default and can be removed.</li>
+<li>The report of the run is in the build (<em>Pipeline Report</em>), with the card <em>Auto-resolved settings</em> for everything the library read from the repository.</li>
+</ol>
+<h3 id="step-5-reach-the-higher-test-environment_1">Step 5: Reach the higher test environment</h3>
+<p>As with the portal: tick <code>DEPLOY_HIGHER_ENV</code> for the build that should be promoted. The deployment runs only while the release gate is open.</p>
+<h3 id="two-jobs-instead-of-one">Two jobs instead of one</h3>
+<p>For the security pipeline with an extended pipeline after it, keep two Jenkinsfiles in the repository, for example <code>Jenkinsfile</code> and <code>Jenkinsfile.extended</code>, and point the second job's <em>Script Path</em> at the second file:</p>
+<pre><code class="language-groovy">@Library('DevSecOpsJenkinsLibrary') _
+
+devSecOpsExtendedPipeline(
+    projectNames:     'backend-api',
+    agentNames:       ['linux-agent'],
+    securityPipeline: 'MyApp/MyApp-security-pipeline'
+)
+</code></pre>
+<p><code>securityPipeline</code> is the full Jenkins path of the security job, whose verdict and snapshot the extended pipeline takes over. To start the extended pipeline from the security pipeline, name its job in <code>jenkins.pipeline.extendedPipeline</code> of the service and tick <code>RUN_EXTENDED_PIPELINE</code> of the security build.</p>
+<hr />
+<h2 id="5-the-five-pipelines-of-the-library">5. The Five Pipelines of the Library</h2>
+<p>Each diagram shows the stages of the pipeline in their order, where the artifact is after them, and the whole Jenkinsfile with the portal and without it. Click a diagram to open it in its full size. The small name under a stage is its step in a pipeline of your own (<a href="#6-add-the-devsecops-calls-to-a-pipeline-that-exists">chapter 6</a>).</p>
+<p>The four static checks, and the three tests with DAST, run one after another by default. They run at the same time when the build asks for it: tick the build parameter <code>RUN_IN_PARALLEL</code> of the full, security or extended pipeline for one build, or set <code>staticAnalysis.parallel: true</code> and <code>dynamicAnalysis.parallel: true</code> for every build, in <code>devsecops_config.yaml</code> without the portal and with the two boxes of <em>Speed</em> in the Library defaults of OneView with it. Jenkins then shows every check as a block of its own inside <em>Static analysis (in parallel)</em> or <em>Dynamic analysis (in parallel)</em>, and the report names what ran at the same time. The stages and their results are the same either way.</p>
+<h3 id="full-pipeline-devsecopspipeline">Full pipeline: devSecOpsPipeline</h3>
+<p>One Jenkins job from the code to the higher test environment.</p>
+<p><a href="diagrams/integration-full-pipeline.svg"><img alt="Full pipeline: devSecOpsPipeline" src="diagrams/integration-full-pipeline.svg" /></a></p>
+<h3 id="security-pipeline-devsecopssecuritypipeline">Security pipeline: devSecOpsSecurityPipeline</h3>
+<p>The static checks of every commit, up to the snapshot in Nexus. With <code>RUN_EXTENDED_PIPELINE</code> ticked it starts the extended pipeline of the service.</p>
+<p><a href="diagrams/integration-security-pipeline.svg"><img alt="Security pipeline: devSecOpsSecurityPipeline" src="diagrams/integration-security-pipeline.svg" /></a></p>
+<h3 id="extended-pipeline-devsecopsextendedpipeline">Extended pipeline: devSecOpsExtendedPipeline</h3>
+<p>Takes the snapshot and the verdict of the security pipeline to the test regions. It builds nothing: it deploys and releases the files the security pipeline delivered. When the security job left no <code>release-gate.json</code>, or the file cannot be read, the release gate stays closed.</p>
+<p><a href="diagrams/integration-extended-pipeline.svg"><img alt="Extended pipeline: devSecOpsExtendedPipeline" src="diagrams/integration-extended-pipeline.svg" /></a></p>
+<h3 id="sast-scanning-pipeline-devsecopssastscanningpipeline">SAST scanning pipeline: devSecOpsSASTScanningPipeline</h3>
+<p>One HCL AppScan static scan, for example every night. It delivers and deploys nothing.</p>
+<p><a href="diagrams/integration-sast-scanning-pipeline.svg"><img alt="SAST scanning pipeline: devSecOpsSASTScanningPipeline" src="diagrams/integration-sast-scanning-pipeline.svg" /></a></p>
+<h3 id="nexus-iq-goldenfix-pipeline-devsecopsnexusiqgoldenfixpipeline">Nexus IQ GoldenFix pipeline: devSecOpsNexusIqGoldenFixPipeline</h3>
+<p>One dependency scan with Nexus IQ. For a library with a known vulnerability GoldenFix opens a pull request with a safe version.</p>
+<p><a href="diagrams/integration-nexus-iq-goldenfix-pipeline.svg"><img alt="Nexus IQ GoldenFix pipeline: devSecOpsNexusIqGoldenFixPipeline" src="diagrams/integration-nexus-iq-goldenfix-pipeline.svg" /></a></p>
+<hr />
+<h2 id="6-add-the-devsecops-calls-to-a-pipeline-that-exists">6. Add the DevSecOps Calls to a Pipeline That Exists</h2>
+<p>A team that has a Jenkins pipeline keeps its <code>pipeline {}</code> and its own stages, and adds one call of the library for each DevSecOps step. The diagrams show a pipeline of five stages of the team before and after.</p>
+<h3 id="with-the-portal-devsecopsstepapi">With the portal: devSecOpsStepApi</h3>
+<p><a href="diagrams/integration-own-pipeline-with-portal.svg"><img alt="A pipeline of your own with the portal: devSecOpsStepApi" src="diagrams/integration-own-pipeline-with-portal.svg" /></a></p>
+<ul>
+<li><code>devSecOpsStepApi.configure(pipelineKey: KEY)</code> comes once, before <code>pipeline {}</code>. It reads the configuration from OneView and takes the pipeline type from the key. Its answer holds the agents of the key (<code>run.agentNames</code>) for the build parameter <code>AGENT_NAME</code>.</li>
+<li>Every later call names the same key. Before the step runs, the library asks OneView for the key again, so a key that was revoked stops the build before the step does anything.</li>
+<li><code>failPipelineIfStepFail: true</code> on a call stops the build when a stage of that step did not end green. Without it the stage is shown in the report and counted by the release gate, and the build goes on.</li>
+<li><code>nexusReleaseDelivery</code> and <code>higherEnvironmentDeployment</code> ask the release gate themselves; <code>higherEnvironmentDeployment</code> deploys only when <code>DEPLOY_HIGHER_ENV</code> of the build is ticked or the call says <code>deployHigherEnv: true</code>.</li>
+<li><code>devSecOpsStepApi.finish(pipelineKey: KEY)</code> in <code>post { always }</code> writes the report, <code>release-gate.json</code> and the metrics and uploads the report to OneView.</li>
+</ul>
+<p>The complete files are <code>examples/CustomPipeline/Jenkinsfile</code> (a full pipeline) and <code>examples/CustomExtendedPipeline/Jenkinsfile</code> (an extended pipeline) on the <code>main</code> branch of the library. Chapter 19 of the user guide with the portal describes every call.</p>
+<h3 id="without-the-portal-devsecopsapi-and-devsecopssteps">Without the portal: devSecOpsApi and devSecOpsSteps</h3>
+<p><a href="diagrams/integration-own-pipeline-without-portal.svg"><img alt="A pipeline of your own without the portal: devSecOpsApi and devSecOpsSteps" src="diagrams/integration-own-pipeline-without-portal.svg" /></a></p>
+<p>The file below is <code>examples/CustomPipelineWithoutPortal/Jenkinsfile</code> of the library. The stage <em>Licence headers</em> is a stage of the team; every other stage calls one step of the library. The tests of the library run this file as it is.</p>
+<pre><code class="language-groovy">@Library('DevSecOpsJenkinsLibrary') _
+
+def CONFIG = [projectNames: 'backend-api', agentNames: ['linux-agent']]
+devSecOpsApi.validateConfig('full', CONFIG)
+devSecOpsApi.configure('full', CONFIG)
+
+pipeline {
+    options {
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '5', artifactNumToKeepStr: '5'))
+        timestamps()
+    }
+
+    parameters {
+        booleanParam(name: 'DEPLOY_HIGHER_ENV', defaultValue: false, description: 'Deploy to the higher test region when every earlier stage is green')
+        choice(name: 'AGENT_NAME', choices: devSecOpsApi.pipelineConfig().agentNames, description: 'Jenkins agent label')
+    }
+
+    agent { label params.AGENT_NAME }
+
+    stages {
+        stage('Sources') {
+            steps { script { devSecOpsSteps.monitorSources(devSecOpsApi) } }
+        }
+
+        stage('Build') {
+            steps { script { devSecOpsSteps.buildArtifacts(devSecOpsApi) } }
+        }
+
+        stage('Licence headers') {
+            steps { sh './tools/check-licence-headers.sh' }
+        }
+
+        stage('Static analysis') {
+            steps { script { devSecOpsSteps.staticAnalysis(devSecOpsApi) } }
+        }
+
+        stage('Snapshot to Nexus') {
+            steps { script { devSecOpsSteps.nexusSnapshotDelivery(devSecOpsApi) } }
+        }
+
+        stage('Deploy to the lower test region') {
+            steps { script { devSecOpsSteps.lowerRegionDeployment(devSecOpsApi, 'dod') } }
+        }
+
+        stage('Tests and DAST') {
+            steps { script { devSecOpsSteps.dynamicAnalysis(devSecOpsApi) } }
+        }
+
+        stage('Release') {
+            when { expression { return devSecOpsApi.releaseAllowed('Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities') } }
+            steps { script { devSecOpsSteps.nexusReleaseDelivery(devSecOpsApi) } }
+        }
+
+        stage('Deploy to the higher test region') {
+            when { expression { return params.DEPLOY_HIGHER_ENV &amp;&amp; devSecOpsApi.releaseAllowed('Higher test environment deployment') } }
+            steps { script { devSecOpsSteps.higherEnvironmentDeployment(devSecOpsApi) } }
+        }
+    }
+
+    post {
+        always { script { devSecOpsApi.finishPipeline(type: '') } }
+    }
+}
+</code></pre>
+<ul>
+<li><code>devSecOpsApi.validateConfig('full', CONFIG)</code> and <code>devSecOpsApi.configure('full', CONFIG)</code> come once, before <code>pipeline {}</code>. The first word is the pipeline type, which decides the layout of the report: <code>full</code>, <code>security</code>, <code>extended</code>, <code>sast</code> or <code>nexusiq</code>.</li>
+<li>Every step takes <code>devSecOpsApi</code> as its argument: <code>devSecOpsSteps.&lt;step&gt;(devSecOpsApi)</code>. A step called without it would report into a copy of the state, and the report of the run would stay empty.</li>
+<li><code>monitorSources</code> reads <code>devsecops_config.yaml</code> of the workspace, so it comes before every other step.</li>
+<li><code>staticAnalysis</code> runs the unit tests, the dependency scan, SAST and SonarQube; <code>dynamicAnalysis</code> runs the regression, smoke and performance tests and DAST. Call the single steps (<code>unitTests</code>, <code>dependenciesScan</code>, <code>sast</code>, <code>sonarQube</code>, <code>regressionTests</code>, <code>smokeTests</code>, <code>performanceTests</code>, <code>dast</code>) instead when a stage of the team has to run between them.</li>
+<li><code>lowerRegionDeployment(devSecOpsApi, 'dod')</code> deploys a service on virtual machines with UrbanCode Deploy, as the full pipeline of the library does; without the second argument it deploys over SSH. A service on OpenShift ignores the argument.</li>
+<li><code>devSecOpsApi.releaseAllowed('&lt;stage name&gt;')</code> is the release gate. The two stages after it need it in their <code>when</code>, with the stage names of the library as in the example, so that the report shows the stage as blocked when the gate is closed. Without the <code>when</code> the step would run with the gate closed.</li>
+<li><code>devSecOpsApi.finishPipeline(type: '')</code> in <code>post { always }</code> writes the report, <code>release-gate.json</code> and the metrics, archives them and cleans the workspace. <code>type</code> is the pipeline type of the metrics: empty for a full pipeline, <code>security</code> or <code>extended</code> for those two.</li>
+</ul>
+<h3 id="rules-for-a-pipeline-of-your-own">Rules for a pipeline of your own</h3>
+<ul>
+<li>All steps of one build run on one agent and in one workspace.</li>
+<li>Do not call two steps of the library from a <code>parallel</code> block of your own. The library runs its stages at the same time inside <code>staticAnalysis</code> and <code>dynamicAnalysis</code> when the build or the settings ask for it; by default they run one after another.</li>
+<li>With the portal the Jenkinsfile calls <code>devSecOpsStepApi</code> only, never <code>devSecOpsApi</code> or <code>devSecOpsSteps</code> next to it.</li>
+<li>The order of the steps is yours. Which steps have to be there is the subject of the next chapter.</li>
+</ul>
+<hr />
+<h2 id="7-which-calls-are-required">7. Which Calls Are Required</h2>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Call</th>
+<th style="text-align: left;">Required</th>
+<th style="text-align: left;">Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>configure</code> (without the portal also <code>validateConfig</code>)</td>
+<td style="text-align: left;">Always, once, before <code>pipeline {}</code></td>
+<td style="text-align: left;">Reads which services, agents and pipeline type the build has. No other call works without it.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>monitorSources</code></td>
+<td style="text-align: left;">Always, as the first step</td>
+<td style="text-align: left;">Reads the settings of the services and checks out further repositories. In an extended pipeline it also copies the verdict of the security job.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>buildArtifacts</code></td>
+<td style="text-align: left;">In every pipeline that checks the code</td>
+<td style="text-align: left;">The unit tests, the scans and the snapshot work on what it built. An extended pipeline builds nothing and calls <code>pullNexusSnapshot</code> instead.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>unitTests</code>, <code>dependenciesScan</code>, <code>sast</code>, <code>sonarQube</code>, or <code>staticAnalysis</code> for all four</td>
+<td style="text-align: left;">By the release gate of a full and a security pipeline</td>
+<td style="text-align: left;">The static verdict of the artifact.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>nexusSnapshotDelivery</code></td>
+<td style="text-align: left;">When the artifact goes on to a test region</td>
+<td style="text-align: left;">Delivers the snapshot. A service with the Nexus delivery switched off is marked not required.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>lowerRegionDeployment</code></td>
+<td style="text-align: left;">By the release gate of a full and an extended pipeline</td>
+<td style="text-align: left;">The tests and DAST run against the lower test region.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>regressionTests</code>, <code>smokeTests</code>, <code>performanceTests</code>, <code>dast</code>, or <code>dynamicAnalysis</code> for all four</td>
+<td style="text-align: left;">By the release gate of a full and an extended pipeline</td>
+<td style="text-align: left;">The dynamic verdict of the artifact.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>releaseAllowed</code></td>
+<td style="text-align: left;">Without the portal, in the <code>when</code> of the release and of the higher test environment deployment</td>
+<td style="text-align: left;">The release gate. With the portal the two calls ask it themselves.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>nexusReleaseDelivery</code></td>
+<td style="text-align: left;">No</td>
+<td style="text-align: left;">Releases the safe artifact while the gate is open.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>higherEnvironmentDeployment</code></td>
+<td style="text-align: left;">No</td>
+<td style="text-align: left;">Deploys to the higher test environment while the gate is open and <code>DEPLOY_HIGHER_ENV</code> is ticked.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>finish</code> with the portal, <code>finishPipeline</code> without it</td>
+<td style="text-align: left;">Always, in <code>post { always }</code></td>
+<td style="text-align: left;">Without it the build has no report, no <code>release-gate.json</code> and no metrics.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="the-steps-the-release-gate-needs-by-pipeline-type">The steps the release gate needs, by pipeline type</h3>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Pipeline type</th>
+<th style="text-align: left;">Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Full</td>
+<td style="text-align: left;"><code>unitTests</code>, <code>dependenciesScan</code>, <code>sast</code>, <code>sonarQube</code>, <code>lowerRegionDeployment</code>, <code>regressionTests</code>, <code>smokeTests</code>, <code>performanceTests</code>, <code>dast</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Security</td>
+<td style="text-align: left;"><code>unitTests</code>, <code>dependenciesScan</code>, <code>sast</code>, <code>sonarQube</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Extended</td>
+<td style="text-align: left;"><code>lowerRegionDeployment</code>, <code>regressionTests</code>, <code>smokeTests</code>, <code>performanceTests</code>, <code>dast</code>; the four static steps come with the <code>release-gate.json</code> of the security job</td>
+</tr>
+<tr>
+<td style="text-align: left;">SAST scanning</td>
+<td style="text-align: left;"><code>sast</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Nexus IQ GoldenFix</td>
+<td style="text-align: left;"><code>dependenciesScan</code></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>The five pipelines of the library</strong> run every step of their type. There is nothing to leave out.</li>
+<li><strong>A pipeline of your own with the portal</strong> is checked: a step of the list that did not run is a violation of the release gate, "stage '<name>' was not run by this pipeline", so nothing is released and nothing is deployed to the higher test environment. A pipeline that may leave a step out says so in OneView, in the field <em>Steps a pipeline of its own design may leave out</em> of the pipeline dialog. <code>configure</code> prints which steps the gate needs in the build.</li>
+<li><strong>A pipeline of your own without the portal</strong> is not checked for a step that is missing: the release gate judges the stages that ran. The list is the same standard, and a pipeline that leaves a step out releases an artifact that the step never judged.</li>
+</ul>
+<p>A step that a service does not need, such as DAST of a service with <code>dast.enabled: false</code>, is still called: the step marks itself not required, and the release gate counts that as green.</p>
+<hr />
+<h2 id="8-c-and-net-services-the-build-tools-and-their-paths">8. C# and .NET Services: the Build Tools and Their Paths</h2>
+<p>A C# / .NET service is built with <code>buildTool: dotnet</code> (the SDK, or MSBuild for .NET Framework code, chosen from the projects) or <code>buildTool: msbuild</code>. The build, the unit tests, the SonarQube analysis and the NuGet delivery run the tools of the agent: <code>dotnet</code>, <code>MSBuild.exe</code>, <code>nuget.exe</code>, <code>vstest.console.exe</code> and the others of the table.</p>
+<h3 id="where-the-library-looks-for-a-tool">Where the library looks for a tool</h3>
+<ol>
+<li>The path the step sets for itself, for example <code>tests.unitTests.dotnet.vstestPath</code> or <code>tools.sonar.sonarScannerMsbuildPath</code>.</li>
+<li>The path of the service: <code>build.dotnet.&lt;tool&gt;Path</code>.</li>
+<li>The path of the library defaults, for every service: <code>tools.dotnet.&lt;tool&gt;Path</code>.</li>
+<li>The agent: <code>PATH</code>, then the usual folders (such as <code>DOTNET_ROOT</code>, <code>%ProgramFiles%\dotnet</code>, <code>/usr/lib64/dotnet</code> and <code>/usr/share/dotnet</code>), and on Windows the Visual Studio installations, which is where <code>MSBuild.exe</code> and <code>vstest.console.exe</code> of the Build Tools are. The agent is asked once in a build.</li>
+<li>The name of the tool, as a last attempt.</li>
+</ol>
+<p>A path is the folder that holds the tool or the file of the tool itself, and may start with a variable of the agent (<code>%ProgramFiles%\dotnet</code>, <code>$DOTNET_ROOT</code>). A path that is not on the agent is not an error: the library goes on to the next place and writes a <code>[WARN]</code> line for each attempt, for example <code>[WARN] build.dotnet.msbuildPath 'D:\gone\MSBuild.exe' was not found on this agent. Falling back to tools.dotnet.msbuildPath '...'</code>. A path that equals the default gets an <code>[INFO]</code> line that it can be removed. The folder of a tool found this way is put first on <code>PATH</code> for the step, and a folder of the SDK becomes <code>DOTNET_ROOT</code>.</p>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Tool</th>
+<th style="text-align: left;">Setting (<code>build.dotnet.</code> of the service, <code>tools.dotnet.</code> of the library defaults)</th>
+<th style="text-align: left;">Field in OneView</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>dotnet</code> (.NET SDK)</td>
+<td style="text-align: left;"><code>dotnetPath</code></td>
+<td style="text-align: left;"><em>.NET SDK</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>MSBuild.exe</code></td>
+<td style="text-align: left;"><code>msbuildPath</code></td>
+<td style="text-align: left;"><em>MSBuild</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>nuget.exe</code></td>
+<td style="text-align: left;"><code>nugetPath</code></td>
+<td style="text-align: left;"><em>NuGet</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>vstest.console.exe</code></td>
+<td style="text-align: left;"><code>vstestPath</code></td>
+<td style="text-align: left;"><em>VSTest</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>MSTest.exe</code></td>
+<td style="text-align: left;"><code>mstestPath</code></td>
+<td style="text-align: left;"><em>MSTest</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>nunit3-console.exe</code></td>
+<td style="text-align: left;"><code>nunitPath</code></td>
+<td style="text-align: left;"><em>NUnit console</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>xunit.console.exe</code></td>
+<td style="text-align: left;"><code>xunitPath</code></td>
+<td style="text-align: left;"><em>xUnit console</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>OpenCover.Console.exe</code></td>
+<td style="text-align: left;"><code>opencoverPath</code></td>
+<td style="text-align: left;"><em>OpenCover</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>dotCover.exe</code></td>
+<td style="text-align: left;"><code>dotcoverPath</code></td>
+<td style="text-align: left;"><em>dotCover</em></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SonarScanner.MSBuild.exe</code></td>
+<td style="text-align: left;"><code>sonarScannerPath</code></td>
+<td style="text-align: left;"><em>SonarScanner for .NET Framework</em></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="with-the-portal">With the portal</h3>
+<ul>
+<li>For one service: the service form, section Build, Advanced settings, <strong>.NET build tools</strong>. The fields show for the build tools C# / .NET and C# / .NET Framework (MSBuild).</li>
+<li>For every service: Admin, Library defaults, <strong>.NET build tools</strong>. The service form shows such a path as the hint <em>Library default</em> under its field.</li>
+</ul>
+<h3 id="without-the-portal">Without the portal</h3>
+<pre><code class="language-yaml">projects:
+  orders-api:
+    appId: &quot;&lt;AppScan application ID&gt;&quot;
+    buildTool: dotnet
+    build:
+      dotnet:
+        dotnetPath: 'C:\Program Files\dotnet'
+        msbuildPath: 'C:\Program Files\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin'
+</code></pre>
+<p>The paths for every service are the <code>tools.dotnet</code> block of <code>defaults.yaml</code> of the library, which the DevSecOps team keeps. Most services need no path at all: a tool on <code>PATH</code> or in a usual folder is found.</p>
+<h3 id="what-else-the-library-does-for-a-net-service">What else the library does for a .NET service</h3>
+<ul>
+<li><strong>Unit tests.</strong> They run also for a service that sets nothing under <code>tests.unitTests</code>: the library takes the runner of the build mode (<code>dotnet test</code>, or <code>vstest.console.exe</code> for .NET Framework code). Only a service with <code>autoresolve parameters: false</code> and no unit test setting skips them, as before.</li>
+<li><strong>No <code>nuget.exe</code> on the agent.</strong> MSBuild restores the packages itself (<code>/restore /p:RestorePackagesConfig=true</code>), and the console says so.</li>
+<li><strong>SonarQube.</strong> The begin step, the build and the end step of the SonarScanner for .NET run with the same tools and the same <code>PATH</code> as the build.</li>
+<li><strong>NuGet delivery.</strong> The push uses <code>nuget.exe</code> of the build for .NET Framework code and <code>dotnet nuget push</code> for SDK code or where the agent has no <code>nuget.exe</code>.</li>
+</ul>
+<hr />
+<h2 id="9-the-first-run">9. The First Run</h2>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th style="text-align: left;">What you see</th>
+<th style="text-align: left;">What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A new job offers <strong>Build Now</strong> and no <strong>Build with Parameters</strong></td>
+<td style="text-align: left;">Jenkins learns the parameters of a Jenkinsfile (<code>AGENT_NAME</code>, <code>DEPLOY_HIGHER_ENV</code>, <code>RUN_EXTENDED_PIPELINE</code>) from its first build. Start the job once.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>[ONEVIEW] Key ... was not issued by OneView</code></td>
+<td style="text-align: left;">The Jenkinsfile holds a key OneView never issued. Copy the Jenkinsfile again from the pipeline page.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>[ONEVIEW] Key ... was invalidated in OneView</code></td>
+<td style="text-align: left;">The key was regenerated. Copy the new Jenkinsfile from the pipeline page.</td>
+</tr>
+<tr>
+<td style="text-align: left;">The build fails with an <code>[INIT]</code> line before its stages do any work</td>
+<td style="text-align: left;">The line says what is missing: <code>agentNames</code> in the Jenkinsfile, <code>devsecops_config.yaml</code> (else <code>config.yaml</code>) at the root of the repository, or a service of <code>projectNames</code> that the file does not have.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>[WARN] ... was not found on this agent, neither on PATH nor in the usual folders</code></td>
+<td style="text-align: left;">A .NET tool is missing on the agent or is in a folder of its own: set its path as in <a href="#8-c-and-net-services-the-build-tools-and-their-paths">chapter 8</a>.</td>
+</tr>
+<tr>
+<td style="text-align: left;">A stage is orange or red</td>
+<td style="text-align: left;">Open the <em>Pipeline Report</em> of the build: the stage has its reason, and the Security Gates table the counts of each scanner against the policy.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><em>Release</em> or the higher test environment deployment is <code>BLOCKED</code></td>
+<td style="text-align: left;">The release gate is closed. The report lists every violation; <code>release-gate.json</code> of the build has the same list.</td>
+</tr>
+<tr>
+<td style="text-align: left;">The extended pipeline says the previous pipeline left no <code>release-gate.json</code></td>
+<td style="text-align: left;">Run the security pipeline of the service first, and check <code>securityPipeline</code> of the Jenkinsfile, or the security job OneView names for the key.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="10-where-to-read-more">10. Where to Read More</h2>
+<ul>
+<li><strong>With the portal:</strong> <code>docs/USER_GUIDE_PORTAL.md</code>, the user guide of OneView and the library; chapter 19 for <code>devSecOpsStepApi</code>.</li>
+<li><strong>Without the portal:</strong> <code>docs/USER_GUIDE_WITHOUT_PORTAL.md</code>; chapter 13 for every key of <code>devsecops_config.yaml</code>.</li>
+<li><strong>Library documentation:</strong> <code>documentation.html</code> of the library: chapters 8 to 13 for the integration of each pipeline type in detail, chapter 17 for every stage, chapter 19 for the build tools, chapter 21 for every method of <code>devSecOpsApi</code>, chapter 24 for troubleshooting.</li>
+<li><strong>Examples:</strong> the folder <code>examples</code> of the library.</li>
+<li><strong>The diagrams of this guide</strong> are the files of <code>docs/diagrams</code>, written by <code>tools/integration-diagrams.py</code>.</li>
+</ul>
+        </div>
+
+        <footer class="doc-footer">
+          <p>BBH DevSecOps Platform &bull; Technical &amp; User Documentation &bull; Confidential / Internal Use Only</p>
+        </footer>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

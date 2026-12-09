@@ -140,6 +140,7 @@ class FakeScript extends GroovyObjectSupport implements Serializable {
     boolean deepGlob = false
     String cwd = ''
     Closure shHandler = { Map args -> '' }
+    Map<String, String> dotnetTools = null
     Closure readFileHandler = null
     boolean recordEvents = false
     List<String> events = []
@@ -179,6 +180,11 @@ class FakeScript extends GroovyObjectSupport implements Serializable {
     def powershell(Object arg) { shell('powershell', arg) }
     private Object shell(String kind, Object arg) {
         Map args = arg instanceof Map ? (Map) arg : [script: String.valueOf(arg)]
+        if (args.label == '.NET: find the build tools on the agent') {
+            probes << 'dotnetTools'
+            Map<String, String> found = dotnetTools != null ? dotnetTools : ['dotnet', 'msbuild', 'nuget', 'vstest', 'sonarScanner'].collectEntries { [(it): 'PATH'] }
+            return found.collect { k, v -> "DSO_TOOL ${k}=${v}".toString() }.join('\n')
+        }
         calls << "${kind}${args.label ? ' [' + args.label + ']' : ''} ${args.script}".toString()
         if (String.valueOf(args.script).contains('/api/dso/config/')) return answerOneView()
         return shHandler.call(args)

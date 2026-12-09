@@ -257,7 +257,7 @@ private List _branchToolEnv(Map cfg) {
     String path = (_branchEnv.PATH ?: '') as String
     if (javaPath && (tool in ['liquibase', 'sql', 'plsql', 'npm', 'node', 'pip', 'ios'] || BuildUtils.isDotnetTool(tool))) {
         javaHome = javaPath
-        path = "${javaPath}/bin:${path}"
+        path = _os.isWindows() ? "${javaPath}\\bin;${path}" : "${javaPath}/bin:${path}"
     }
     List vars = ["PATH=${path}".toString()]
     if (javaHome) vars << "JAVA_HOME=${javaHome}".toString()

@@ -520,6 +520,11 @@ class RepoStackAutoResolver implements Serializable {
             def cov = valueAt(cfg, path)
             if (!DotnetOptions.isAuto(cov) && !DotnetOptions.coverage(cov)) fixDotnet(cfg, path, 'auto', "Invalid .NET coverageTool '${cov}'", resolved)
         }
+        if (!valueAt(cfg, 'tests.unitTests')) {
+            String path = "tests.unitTests.${key}.runner".toString()
+            put(cfg, path, 'auto')
+            resolved << [field: path, value: 'auto', reason: 'no tests.unitTests block - the unit tests run with the runner of the build mode']
+        }
     }
 
     private void fixDotnet(Map cfg, String path, String value, String problem, List<Map> resolved) {

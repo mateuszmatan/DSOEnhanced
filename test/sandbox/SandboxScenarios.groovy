@@ -2148,6 +2148,7 @@ void verifyDotnetScenarios(File srcDir, File stubDir, File fixturesDir, Closure 
         winBuildScript.files['Orders.sln'] = 'Microsoft Visual Studio Solution File'
         winBuildScript.files['bin/Orders.Tests.dll'] = 'dll'
         winBuildScript.files['TestResults/run.trx'] = '<TestRun/>'
+        ['C:\\tools\\nuget.exe', 'C:\\msbuild\\MSBuild.exe', 'C:\\vstest\\vstest.console.exe', 'C:\\opencover\\OpenCover.Console.exe'].each { winBuildScript.files[it] = 'exe' }
         winBuildScript.shHandler = { Map a ->
             String cmd = String.valueOf(a.script ?: '')
             if (cmd.contains('SelectSingleNode') && cmd.contains('Counters')) return '18,2,1'

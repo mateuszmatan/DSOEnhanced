@@ -164,7 +164,14 @@ The pipeline supports all standard BBH languages and build tools. In the Portal 
 | **iOS / Swift** | iOS (Xcode) | one command line, for example `xcodebuild -scheme MyApp build` | iOS applications |
 | **Flutter / Dart** | flutter / pub | `flutter build` | Mobile & desktop applications |
 | **C# / F# / VB.NET** | *C# / .NET* (`buildTool: dotnet`): the library picks the `dotnet` CLI, classic `MSBuild.exe` + `NuGet.exe` or both | detected: `dotnet build` for SDK-style projects and on Linux agents, `NuGet.exe restore` + `MSBuild.exe /t:Build` for .NET Framework 4.x projects on Windows, both for a mixed solution | .NET Framework 4.x, .NET Core and .NET 6–9+ services on Windows or Linux agents |
-| **C# / F# / VB.NET (.NET Framework)** | *C# / .NET Framework (MSBuild)* (`buildTool: msbuild`): always `MSBuild.exe` + `NuGet.exe` | `NuGet.exe restore` + `MSBuild.exe /t:Build`, tests with `vstest.console.exe` once a unit test setting such as *Test results* is set (without one the unit tests are skipped) | Classic .NET Framework 4.x services (`packages.config`, projects without an `Sdk` attribute) on Windows agents |
+| **C# / F# / VB.NET (.NET Framework)** | *C# / .NET Framework (MSBuild)* (`buildTool: msbuild`): always `MSBuild.exe` + `NuGet.exe` | `NuGet.exe restore` + `MSBuild.exe /t:Build`, tests with `vstest.console.exe`, also for a service without a unit test setting | Classic .NET Framework 4.x services (`packages.config`, projects without an `Sdk` attribute) on Windows agents |
+
+### .NET Build Tools and Their Paths:
+- The build, the unit tests, the SonarQube analysis and the NuGet delivery of a C# / .NET service run the tools of the Jenkins agent. A service names the folder of a tool, or its file, in **.NET build tools** (`build.dotnet`), in the Advanced settings of the section Build: *.NET SDK* (`dotnetPath`), *MSBuild* (`msbuildPath`), *NuGet* (`nugetPath`), *VSTest* (`vstestPath`), *MSTest* (`mstestPath`), *NUnit console* (`nunitPath`), *xUnit console* (`xunitPath`), *OpenCover* (`opencoverPath`), *dotCover* (`dotcoverPath`) and *SonarScanner for .NET Framework* (`sonarScannerPath`). The fields show for the build tools C# / .NET and C# / .NET Framework (MSBuild).
+- The DevSecOps team sets the same ten paths for every service under Admin, Library defaults, **.NET build tools** (`tools.dotnet`); the service form shows such a path as the hint *Library default* under its field.
+- A path is an absolute folder or file, such as `C:\Program Files\dotnet`, `/usr/lib64/dotnet` or a network share, or starts with a variable of the agent (`%ProgramFiles%\dotnet`, `$DOTNET_ROOT`), without quotes. Left empty everywhere, the library finds the tool on the agent: on `PATH`, in the usual folders and, on Windows, in the Visual Studio installations.
+- A path that is not on the agent is not an error: the library falls back to the Library default, then to the tool of the agent, with a `[WARN]` line for each attempt, and a path that equals the default gets an `[INFO]` line that it can be removed. See [chapter 8 of the integration guide](INTEGRATION_GUIDE.html#8-c-and-net-services-the-build-tools-and-their-paths).
+- A C# / .NET service runs its unit tests also when it sets no unit test setting; before 2026-12-09 the Unit tests stage skipped them.
 
 ### Plugins from the BBH Nexus:
 - When a Gradle or Maven step (build, unit tests, SonarQube, SAST compile) fails because a plugin is not in the repositories of the build, the step runs once more with the plugin repository of the BBH Nexus: *Gradle plugin repository* and *Maven plugin repository* of the Library defaults of OneView (`pluginRepositories`). The console says which plugins came from it and where to add the repository; unticking *Retry a Gradle or Maven step with these repositories when a plugin is missing* switches the retry off.
@@ -570,6 +577,8 @@ Direct feedback in developer pull requests accelerates remediation and prevents 
 ---
 
 ## 19. A Pipeline of Your Own Design: devSecOpsStepApi
+
+[The integration guide](INTEGRATION_GUIDE.html) shows this chapter as a diagram, a pipeline of a team before and after the DevSecOps calls from the code to the higher test environment, next to the diagrams of the five pipelines of the library and a tutorial for the first service.
 
 The five pipelines of the library run their stages in a fixed order. A team that needs stages of its own between them, another order, or, where OneView allows it, only some of the stages writes its own `pipeline {}` and calls the steps of the library through `devSecOpsStepApi`. It belongs to the version with the portal (`main` branch): every call carries the pipeline key, and OneView is asked before every step.
 

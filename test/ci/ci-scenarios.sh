@@ -210,10 +210,15 @@ check "ci/generated-files.sh: changed example reports and the .actual.txt files 
 
 S="$T/shared"
 shared="TODO.md docs/MANAGEMENT_OVERVIEW.md docs/USER_GUIDE_PORTAL.md docs/USER_GUIDE_PORTAL.html docs/USER_GUIDE_WITHOUT_PORTAL.md
-docs/USER_GUIDE_WITHOUT_PORTAL.html tools/render-user-guides.sh tools/render_doc.py tools/requirements-docs.txt"
+docs/USER_GUIDE_WITHOUT_PORTAL.html docs/INTEGRATION_GUIDE.md docs/INTEGRATION_GUIDE.html tools/render-user-guides.sh tools/render_doc.py
+tools/requirements-docs.txt tools/integration-diagrams.py"
+for diagram in overview security-pipeline extended-pipeline full-pipeline sast-scanning-pipeline nexus-iq-goldenfix-pipeline \
+  own-pipeline-with-portal own-pipeline-without-portal; do
+  shared="$shared docs/diagrams/integration-$diagram.svg"
+done
 library="ci/Jenkinsfile ci/prepare.sh ci/suite.sh ci/generated-files.sh ci/shared-files.sh ci/junit.py test/setup-tools.sh test/ci/ci-scenarios.sh"
 for source in wp main oneview; do
-  mkdir -p "$S/$source/docs" "$S/$source/tools" "$S/$source/ci" "$S/$source/test/ci"
+  mkdir -p "$S/$source/docs/diagrams" "$S/$source/tools" "$S/$source/ci" "$S/$source/test/ci"
   for file in $shared; do echo "$file" > "$S/$source/$file"; done
   cp "$ROOT/tools/check-shared-files.sh" "$S/$source/tools/check-shared-files.sh"
   echo "markdown==0.0.0" > "$S/$source/tools/requirements-docs.txt"
@@ -239,14 +244,14 @@ code2=$?
 bash "$S/oneview/tools/check-shared-files.sh" "$S/wp" > "$T/shared-oneview.log" 2>&1
 code3=$?
 ok=1
-[ "$code1" = "0" ] && has "$T/shared-ok.log" "SHARED FILES CHECK PASSED - 31 comparisons, every shared file is the same" \
+[ "$code1" = "0" ] && has "$T/shared-ok.log" "SHARED FILES CHECK PASSED - 53 comparisons, every shared file is the same" \
   && has "$T/shared-ok.log" "[SHARED] The pages of the user guides are not rendered again: markdown" \
-  && has "$T/shared-ok.xml" 'tests="31" failures="0"' && [ "$code2" = "1" ] \
+  && has "$T/shared-ok.xml" 'tests="53" failures="0"' && [ "$code2" = "1" ] \
   && has "$T/shared-bad.log" "SHARED FILES CHECK FAILED - TODO.md differs from $S/oneview/TODO.md" \
   && has "$T/shared-bad.log" "SHARED FILES CHECK FAILED - ci/suite.sh differs from $S/wp/ci/suite.sh" \
   && has "$T/shared-bad.log" "SHARED FILES CHECK FAILED - test/fixtures/database/oneview/database-product-config.yaml differs from $S/oneview/backend/src/regressionTest/resources/regression/database-product-config.yaml" \
   && has "$T/shared-bad.log" "SHARED FILES CHECK FAILED - $S/other is neither a branch of DSOEnhanced nor ITSS COE OneView" \
-  && has "$T/shared-bad.log" "SHARED FILES CHECK FAILED - 4 of 32 comparisons differ" && has "$T/shared-bad.xml" 'tests="32" failures="4"' \
+  && has "$T/shared-bad.log" "SHARED FILES CHECK FAILED - 4 of 54 comparisons differ" && has "$T/shared-bad.xml" 'tests="54" failures="4"' \
   && [ "$code3" = "1" ] && has "$T/shared-oneview.log" "SHARED FILES CHECK FAILED - TODO.md differs from $S/wp/TODO.md" \
   && ! has "$T/shared-oneview.log" "ci/suite.sh" && ok=0
 check "tools/check-shared-files.sh: the files of the three sources, the CI files of the two library branches and the database configurations of main and OneView are compared, each difference is named and written to JUnit" "$ok" \
