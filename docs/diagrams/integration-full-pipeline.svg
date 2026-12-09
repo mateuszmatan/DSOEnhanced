@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1286 1011" width="1286" height="1011" role="img" aria-label="Full pipeline: devSecOpsPipeline">
+<title>Full pipeline: devSecOpsPipeline</title>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/></marker></defs>
+<rect x="0" y="0" width="1286" height="1011" fill="#ffffff"/>
+<rect x="0" y="0" width="1286" height="64" fill="#0a2540"/>
+<text x="40" y="29" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#ffffff">Full pipeline: devSecOpsPipeline</text>
+<text x="40" y="50" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#bfdbfe">One Jenkins job from the code to the higher test environment: static checks, snapshot, lower test region, tests and DAST, release gate, release, higher test region.</text>
+<text x="40" y="92" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" letter-spacing="0.3">FROM THE COMMIT TO THE STAGES OF THE PIPELINE</text>
+<rect x="40" y="106" width="150" height="88" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.6"/>
+<text x="115.0" y="138.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#475569">DEVELOPER</text>
+<text x="115.0" y="152.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Commit or pull</text>
+<text x="115.0" y="167.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">request in Bitbucket</text>
+<rect x="216" y="106" width="150" height="88" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.6"/>
+<text x="291.0" y="138.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#475569">JENKINS</text>
+<text x="291.0" y="152.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Jenkins job reads</text>
+<text x="291.0" y="167.0" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">the Jenkinsfile</text>
+<path d="M 192.0 150.0 L 213.0 150.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="400" y="138" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#334155">The stages below run in this order.</text>
+<text x="400" y="155" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#334155">The small name under a stage is its step in a pipeline of your own:</text>
+<text x="400" y="172" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#334155">devSecOpsStepApi.&lt;step&gt;(pipelineKey: ...) with the portal, devSecOpsSteps.&lt;step&gt;(devSecOpsApi) without it.</text>
+<rect x="40" y="264" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="115.0" y="287.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED</text>
+<text x="115.0" y="301.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Monitor source</text>
+<text x="115.0" y="316.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">changes</text>
+<text x="115.0" y="334.75" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">monitorSources</text>
+<rect x="216" y="264" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="291.0" y="295.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED</text>
+<text x="291.0" y="309.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Build artifact</text>
+<text x="291.0" y="327.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">buildArtifacts</text>
+<path d="M 192.0 308.0 L 213.0 308.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="383" y="240" width="696" height="122" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="393" y="255" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#334155">Static analysis</text>
+<text x="1069" y="255" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#475569">one after another or at the same time: staticAnalysis.parallel</text>
+<rect x="392" y="264" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="467.0" y="287.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="467.0" y="301.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Unit tests and</text>
+<text x="467.0" y="316.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">coverage</text>
+<text x="467.0" y="334.75" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">unitTests</text>
+<rect x="568" y="264" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="643.0" y="280.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="643.0" y="294.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Dependencies scan</text>
+<text x="643.0" y="309.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">(Nexus IQ) and</text>
+<text x="643.0" y="324.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">GoldenFix</text>
+<text x="643.0" y="342.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">dependenciesScan</text>
+<rect x="744" y="264" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="819.0" y="295.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="819.0" y="309.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">SAST (HCL AppScan)</text>
+<text x="819.0" y="327.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">sast</text>
+<rect x="920" y="264" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="995.0" y="287.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="995.0" y="301.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Code quality</text>
+<text x="995.0" y="316.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">(SonarQube)</text>
+<text x="995.0" y="334.75" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">sonarQube</text>
+<path d="M 368.0 308.0 L 380.0 308.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="1096" y="264" width="150" height="88" rx="8" fill="#e0f2fe" stroke="#2563eb" stroke-width="1.6"/>
+<text x="1171.0" y="287.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#1d4ed8">DELIVERY</text>
+<text x="1171.0" y="301.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Nexus delivery of</text>
+<text x="1171.0" y="316.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">the snapshot</text>
+<text x="1171.0" y="334.75" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#1e3a8a">nexusSnapshotDelivery</text>
+<path d="M 1081.0 308.0 L 1093.0 308.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 291.0 196.0 L 291.0 229.0 L 115.0 229.0 L 115.0 261.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="40" y="430" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="115.0" y="453.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="115.0" y="467.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Lower test region</text>
+<text x="115.0" y="482.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">deployment</text>
+<text x="115.0" y="500.75" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">lowerRegionDeployment</text>
+<rect x="207" y="406" width="696" height="122" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="217" y="421" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#334155">Tests and DAST against the lower test region</text>
+<text x="893" y="421" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#475569">one after another or at the same time: dynamicAnalysis.parallel</text>
+<rect x="216" y="430" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="291.0" y="461.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="291.0" y="475.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Regression tests</text>
+<text x="291.0" y="493.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">regressionTests</text>
+<rect x="392" y="430" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="467.0" y="461.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="467.0" y="475.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Smoke tests</text>
+<text x="467.0" y="493.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">smokeTests</text>
+<rect x="568" y="430" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="643.0" y="461.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="643.0" y="475.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Performance tests</text>
+<text x="643.0" y="493.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">performanceTests</text>
+<rect x="744" y="430" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="819.0" y="461.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
+<text x="819.0" y="475.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">DAST (HCL AppScan)</text>
+<text x="819.0" y="493.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">dast</text>
+<path d="M 192.0 474.0 L 204.0 474.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 1171.0 354.0 L 1171.0 391.0 L 115.0 391.0 L 115.0 427.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="40" y="576" width="150" height="88" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.6"/>
+<text x="115.0" y="601.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#c2410c">CHECKED BY THE</text>
+<text x="115.0" y="612.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#c2410c">LIBRARY</text>
+<text x="115.0" y="626.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#7c2d12">Release gate</text>
+<text x="115.0" y="644.75" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#9a3412">releaseAllowed</text>
+<rect x="216" y="576" width="150" height="88" rx="8" fill="#e0f2fe" stroke="#2563eb" stroke-width="1.6"/>
+<text x="291.0" y="599.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#1d4ed8">WHEN THE GATE IS OPEN</text>
+<text x="291.0" y="613.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Nexus release of the</text>
+<text x="291.0" y="628.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">safe artifact</text>
+<text x="291.0" y="646.75" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#1e3a8a">nexusReleaseDelivery</text>
+<path d="M 192.0 620.0 L 213.0 620.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="392" y="576" width="150" height="88" rx="8" fill="#e0f2fe" stroke="#2563eb" stroke-width="1.6"/>
+<text x="467.0" y="592.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#1d4ed8">GATE OPEN AND TICKED</text>
+<text x="467.0" y="606.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">Higher test</text>
+<text x="467.0" y="621.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">environment</text>
+<text x="467.0" y="636.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#0f172a">deployment</text>
+<text x="467.0" y="654.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="8.6" fill="#1e3a8a">higherEnvironmentDeployment</text>
+<path d="M 368.0 620.0 L 389.0 620.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="568" y="576" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
+<text x="643.0" y="592.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED, POST ALWAYS</text>
+<text x="643.0" y="606.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Report,</text>
+<text x="643.0" y="621.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">release-gate.json</text>
+<text x="643.0" y="636.25" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">and metrics</text>
+<text x="643.0" y="654.25" text-anchor="middle" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="9.8" fill="#bfdbfe">finish / finishPipeline</text>
+<path d="M 544.0 620.0 L 565.0 620.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<path d="M 555.0 530.0 L 555.0 552.0 L 115.0 552.0 L 115.0 573.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="40" y="700" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" letter-spacing="0.3">WHERE THE ARTIFACT IS AFTER THESE STAGES</text>
+<rect x="40.0" y="716" width="214.0" height="50" rx="22" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+<text x="147.0" y="736.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#047857">BEFORE THE PIPELINE</text>
+<text x="147.0" y="750.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#064e3b">Source code in Bitbucket</text>
+<path d="M 257.0 741.0 L 285.0 741.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="288.0" y="716" width="214.0" height="50" rx="22" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+<text x="395.0" y="736.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#047857">AFTER THE NEXUS DELIVERY</text>
+<text x="395.0" y="750.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#064e3b">Snapshot in Nexus</text>
+<path d="M 505.0 741.0 L 533.0 741.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="536.0" y="716" width="214.0" height="50" rx="22" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+<text x="643.0" y="736.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#047857">AFTER THE DEPLOYMENT</text>
+<text x="643.0" y="750.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#064e3b">Lower test region (RD)</text>
+<path d="M 753.0 741.0 L 781.0 741.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="784.0" y="716" width="214.0" height="50" rx="22" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+<text x="891.0" y="736.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#047857">RELEASE, GATE OPEN</text>
+<text x="891.0" y="750.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#064e3b">Safe artifact in Nexus</text>
+<path d="M 1001.0 741.0 L 1029.0 741.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
+<rect x="1032.0" y="716" width="214.0" height="50" rx="22" fill="#ecfdf5" stroke="#059669" stroke-width="1.6"/>
+<text x="1139.0" y="736.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#047857">GATE OPEN AND TICKED</text>
+<text x="1139.0" y="750.5" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#064e3b">Higher test region (QC)</text>
+<text x="40" y="800" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" letter-spacing="0.3">THE WHOLE INTEGRATION IN THE JENKINSFILE</text>
+<rect x="40" y="808" width="1206" height="61" rx="6" fill="#0f172a"/>
+<text x="54" y="824" xml:space="preserve" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="11" fill="#e2e8f0">@Library(&#x27;DevSecOpsJenkinsLibrary&#x27;) _</text>
+<text x="54" y="839" xml:space="preserve" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="11" fill="#e2e8f0">devSecOpsPipeline(pipelineKey: &#x27;&lt;key from OneView&gt;&#x27;)                          // with the portal</text>
+<text x="54" y="854" xml:space="preserve" font-family="Consolas, Menlo, DejaVu Sans Mono, monospace" font-size="11" fill="#e2e8f0">devSecOpsPipeline(projectNames: &#x27;backend-api&#x27;, agentNames: [&#x27;linux-agent&#x27;])   // without the portal</text>
+<text x="40" y="885" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0f172a" letter-spacing="0.3">LEGEND</text>
+<rect x="40" y="897" width="34" height="16" rx="4" fill="#0a2540" stroke="#0a2540" stroke-width="1.4"/>
+<text x="84" y="909" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">DevSecOps call that is required: without it the pipeline does not work or the release gate stays closed</text>
+<rect x="40" y="920" width="34" height="16" rx="4" fill="#e0f2fe" stroke="#2563eb" stroke-width="1.4"/>
+<text x="84" y="932" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">DevSecOps call that runs when it is configured, ticked or allowed by the release gate</text>
+<rect x="40" y="943" width="34" height="16" rx="4" fill="#fff7ed" stroke="#ea580c" stroke-width="1.4"/>
+<text x="84" y="955" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">Release gate: every stage green and no scanner above the policy</text>
+<rect x="40" y="966" width="34" height="16" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.4"/>
+<text x="84" y="978" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">Where the artifact is</text>
+</svg>

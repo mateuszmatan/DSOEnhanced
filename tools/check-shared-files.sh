@@ -18,9 +18,15 @@ kind_of() {
   fi
 }
 
+DIAGRAMS="overview security-pipeline extended-pipeline full-pipeline sast-scanning-pipeline
+nexus-iq-goldenfix-pipeline own-pipeline-with-portal own-pipeline-without-portal"
 ALL="TODO.md docs/MANAGEMENT_OVERVIEW.md docs/USER_GUIDE_PORTAL.md docs/USER_GUIDE_PORTAL.html
-docs/USER_GUIDE_WITHOUT_PORTAL.md docs/USER_GUIDE_WITHOUT_PORTAL.html tools/render-user-guides.sh
-tools/render_doc.py tools/requirements-docs.txt tools/check-shared-files.sh"
+docs/USER_GUIDE_WITHOUT_PORTAL.md docs/USER_GUIDE_WITHOUT_PORTAL.html docs/INTEGRATION_GUIDE.md
+docs/INTEGRATION_GUIDE.html tools/render-user-guides.sh tools/render_doc.py tools/requirements-docs.txt
+tools/integration-diagrams.py tools/check-shared-files.sh"
+for diagram in $DIAGRAMS; do
+  ALL="$ALL docs/diagrams/integration-$diagram.svg"
+done
 LIBRARY="ci/Jenkinsfile ci/prepare.sh ci/suite.sh ci/generated-files.sh ci/shared-files.sh ci/junit.py
 test/setup-tools.sh test/ci/ci-scenarios.sh"
 DATABASE="database-product-config.yaml database-gradle-product-config.yaml database-maven-product-config.yaml"
@@ -80,7 +86,7 @@ if [ -n "$wanted" ] && [ "$installed" = "$wanted" ]; then
   TMP="$(mktemp -d)"
   trap 'rm -rf "$TMP"' EXIT
   if bash tools/render-user-guides.sh "$TMP" > /dev/null 2>&1; then
-    for guide in USER_GUIDE_PORTAL USER_GUIDE_WITHOUT_PORTAL; do
+    for guide in USER_GUIDE_PORTAL USER_GUIDE_WITHOUT_PORTAL INTEGRATION_GUIDE; do
       if cmp -s "$TMP/$guide.html" "docs/$guide.html"; then
         record "docs/$guide.html rendered" passed ""
       else
