@@ -71,7 +71,9 @@ Closure example = { Map spec ->
 }
 List<String> teamStages = ['Sources', 'Build', 'Licence headers', 'Static analysis', 'Snapshot to Nexus', 'Deploy to the lower test region', 'Tests and DAST']
 
-[[name: 'one after another', parallel: false, buildNumber: 571], [name: 'at the same time', parallel: true, buildNumber: 572]].each { Map mode ->
+[[name: 'one after another', parallel: false, buildNumber: 571], [name: 'at the same time', parallel: true, sameTime: true, buildNumber: 572],
+ [name: 'at the same time because RUN_SECURITY_STEPS_IN_PARALLEL is ticked', parallel: false, sameTime: true, buildNumber: 575,
+  params: [DEPLOY_HIGHER_ENV: true, RUN_SECURITY_STEPS_IN_PARALLEL: true]]].each { Map mode ->
     Map green = example(mode)
     List<String> calls = callsOf(green)
     check("examples/CustomPipelineWithoutPortal/Jenkinsfile runs as it is, static analysis and tests ${mode.name}: its nine stages run in their order, " +
@@ -84,6 +86,12 @@ List<String> teamStages = ['Sources', 'Build', 'Licence headers', 'Static analys
                     && gateOf(green).allowed == true && (green.html as String).contains('Pipeline')
                     && (green.j as FakeScript).currentBuild.currentResult == 'SUCCESS',
             [failureOf(green), stagesOf(green), (beforeTheGate + [RELEASE, QC]).collect { resultOf(green, it) }, gateOf(green)])
+    check("examples/CustomPipelineWithoutPortal/Jenkinsfile, static analysis and tests ${mode.name}: each of the two groups is ${mode.sameTime ? 'handed to parallel once' : 'run without parallel'}, " +
+            'and Jenkins shows its four checks once inside the stage of the team',
+            [['Unit tests', 'Nexus IQ', 'AppScan', 'SonarQube'], ['Regression tests', 'Smoke tests', 'Performance tests', 'DAST']].every { List<String> branches ->
+                (green.j as FakeScript).parallelGroups.count { it == branches } == (mode.sameTime ? 1 : 0)
+            } && (green.j as FakeScript).nestedStages.collect { String shown -> shown.contains(' > ') ? shown.substring(shown.indexOf(' > ') + 3) : shown } == [UNIT, NIQ, SAST, SONAR, REGRESSION, SMOKE, PERFORMANCE, DAST],
+            [(green.j as FakeScript).parallelGroups, (green.j as FakeScript).nestedStages])
 }
 
 Map unticked = example([name: 'not ticked', parallel: false, buildNumber: 573, params: [DEPLOY_HIGHER_ENV: false]])

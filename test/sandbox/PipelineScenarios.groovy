@@ -25,8 +25,8 @@ String BUILD = 'Build artifact'
 String NIQ = 'Dependencies scan (Nexus IQ)'
 String SAST = 'SAST - Static Application Security Tests - HCL AppScan'
 String SONAR = 'SCA (SonarQube)'
-String STATIC = 'Static analysis (in parallel)'
-String DYNAMIC = 'Dynamic analysis (in parallel)'
+String STATIC = 'Static analysis'
+String DYNAMIC = 'Dynamic analysis'
 String SNAPSHOT = 'Nexus delivery (Static analysis passed)'
 String PULL = 'Download artifacts from Nexus Repo'
 String RD = 'Lower test region deployment'
@@ -235,11 +235,18 @@ Closure runPipeline = { Map spec ->
             goldenFixCalls: goldenFixCalls, sastQueued: sastQueued, evaluatedAt: evaluatedAt, evaluations: evaluations]
 }
 
-List<String> staticStages = [MONITOR, BUILD, UNIT, NIQ, SAST, SONAR, SNAPSHOT]
-List<String> extendedStages = [MONITOR, PULL, RD, REGRESSION, SMOKE, PERFORMANCE, DAST, RELEASE, QC]
-List<String> fullStages = [MONITOR, BUILD, UNIT, NIQ, SAST, SONAR, SNAPSHOT, RD, REGRESSION, SMOKE, PERFORMANCE, DAST, RELEASE, QC]
-List<String> declaredFull = [MONITOR, BUILD, UNIT, NIQ, SAST, SONAR, SNAPSHOT, RD, DYNAMIC, REGRESSION, SMOKE, PERFORMANCE, DAST, RELEASE, QC]
+List<String> staticStages = [MONITOR, BUILD, STATIC, SNAPSHOT]
+List<String> extendedStages = [MONITOR, PULL, RD, DYNAMIC, RELEASE, QC]
+List<String> fullStages = [MONITOR, BUILD, STATIC, SNAPSHOT, RD, DYNAMIC, RELEASE, QC]
+List<String> staticChecks = [UNIT, NIQ, SAST, SONAR]
 List<String> testStages = [REGRESSION, SMOKE, PERFORMANCE, DAST]
+List<String> staticBranches = ['Unit tests', 'Nexus IQ', 'AppScan', 'SonarQube']
+List<String> dynamicBranches = ['Regression tests', 'Smoke tests', 'Performance tests', 'DAST']
+Closure checksOf = { Map spec ->
+    if (spec.containsKey('checks')) return spec.checks as List
+    ((spec.executed as List).contains(STATIC) ? staticChecks : []) + ((spec.executed as List).contains(DYNAMIC) ? testStages : [])
+}
+Closure sameTimeOf = { Map r -> [(r.j as FakeScript).parallelGroups.contains(staticBranches), (r.j as FakeScript).parallelGroups.contains(dynamicBranches)] }
 
 File goldenDir = new File(root, 'test/sandbox/golden')
 
@@ -316,6 +323,9 @@ List<Map> baseRules = [
                 /(?ms)(^sh \[Coverage: find and read the reports\] [^\n]*\npython3 -I - [^\n]*<<'PYEOF'\n).*?^PYEOF$/, '$1<scan script>\nPYEOF')
 ]
 List<Map> b815d55Rules = [
+        rule('the image labels are also written to the Dockerfile of the build context, the copy OpenShift builds the image from',
+                /(?m)^sh \[OpenShift: image labels in the Dockerfile of the build context\] [^\n]*\n(?:echo 'LABEL [^\n]*\n){3}/, ''),
+        rule('the log names the Dockerfile the image labels are written to', /(?m)^\[OPENSHIFT\] [^\n]*: the image labels are written to [^\n]*\n/, ''),
         rule('the run names the order of its static analysis and of its tests and DAST, which were not switchable then',
                 /(?m)^\[(STATIC|DYNAMIC)\] [^\n]*\n/, ''),
         rule('ConfigLoader.initialize() writes the run-state file right after reading the commit',
@@ -363,13 +373,13 @@ Map baselines = [
 
 List<Map> specs = [
         [name: 'security pipeline, green', var: 'devSecOpsSecurityPipeline', fail: false, job: 'CertScanner-security-pipeline', buildNumber: 212,
-         params: [RUN_EXTENDED_PIPELINE: true], executed: staticStages, skipped: [STATIC], result: 'SUCCESS', post: ['always', 'success'],
+         params: [RUN_EXTENDED_PIPELINE: true], executed: staticStages, skipped: [], result: 'SUCCESS', post: ['always', 'success'],
          coverageMinLine: 75],
         [name: 'security pipeline, orange', var: 'devSecOpsSecurityPipeline', fail: true, job: 'CertScanner-security-pipeline', buildNumber: 213,
-         params: [RUN_EXTENDED_PIPELINE: true], executed: staticStages, skipped: [STATIC], result: 'UNSTABLE', post: ['always', 'unstable'],
+         params: [RUN_EXTENDED_PIPELINE: true], executed: staticStages, skipped: [], result: 'UNSTABLE', post: ['always', 'unstable'],
          files: ['config.yaml': null]],
         [name: 'security pipeline, Maven artifact to Nexus', var: 'devSecOpsSecurityPipeline', fail: false, job: 'CertScanner-security-pipeline',
-         buildNumber: 214, params: [RUN_EXTENDED_PIPELINE: false], executed: staticStages, skipped: [STATIC], result: 'SUCCESS',
+         buildNumber: 214, params: [RUN_EXTENDED_PIPELINE: false], executed: staticStages, skipped: [], result: 'SUCCESS',
          post: ['always', 'success'], mavenVmDelivery: true],
         [name: 'SAST pipeline, green', var: 'devSecOpsSASTScanningPipeline', fail: false, job: 'CertScanner-sast-pipeline', buildNumber: 87,
          params: [:], executed: [MONITOR, BUILD, SAST], skipped: [], result: 'SUCCESS', post: ['always', 'success'], files: ['config.yaml': null]],
@@ -386,22 +396,22 @@ List<Map> specs = [
          post: ['always', 'unstable'], baseline: 'catalog'],
         [name: 'extended pipeline, green', var: 'devSecOpsExtendedPipeline', fail: false, job: 'CertScanner-extended-pipeline', buildNumber: 118,
          params: [DEPLOY_HIGHER_ENV: true],
-         executed: extendedStages, skipped: [DYNAMIC], result: 'SUCCESS', post: ['always', 'success'], dastDisabledFor: 'backend-api'],
+         executed: extendedStages, skipped: [], result: 'SUCCESS', post: ['always', 'success'], dastDisabledFor: 'backend-api'],
         [name: 'extended pipeline, orange', var: 'devSecOpsExtendedPipeline', fail: true, job: 'CertScanner-extended-pipeline', buildNumber: 119,
          params: [DEPLOY_HIGHER_ENV: true],
-         upstreamViolations: ['gui SAST (AppScan) high 3 > 0'], executed: extendedStages - [RELEASE, QC], skipped: [DYNAMIC, RELEASE, QC], result: 'UNSTABLE',
+         upstreamViolations: ['gui SAST (AppScan) high 3 > 0'], executed: extendedStages - [RELEASE, QC], skipped: [RELEASE, QC], result: 'UNSTABLE',
          post: ['always', 'unstable']],
         [name: 'full pipeline, green', var: 'devSecOpsPipeline', fail: false, job: 'CertScanner-devsecops-pipeline', buildNumber: 341,
-         params: [DEPLOY_HIGHER_ENV: true], executed: fullStages, skipped: [STATIC, DYNAMIC], result: 'SUCCESS', post: ['always', 'success'],
+         params: [DEPLOY_HIGHER_ENV: true], executed: fullStages, skipped: [], result: 'SUCCESS', post: ['always', 'success'],
          files: ['devsecops_config.yaml': null, 'config.yaml': 'projects:\n  gui:\n    appId: read-config-yaml-by-mistake\n'], autoDetect: true],
         [name: 'full pipeline, orange', var: 'devSecOpsPipeline', fail: true, job: 'CertScanner-devsecops-pipeline', buildNumber: 342,
-         params: [DEPLOY_HIGHER_ENV: true], executed: fullStages - [RELEASE, QC], skipped: [STATIC, DYNAMIC, RELEASE, QC], result: 'UNSTABLE',
+         params: [DEPLOY_HIGHER_ENV: true], executed: fullStages - [RELEASE, QC], skipped: [RELEASE, QC], result: 'UNSTABLE',
          post: ['always', 'unstable']],
         [name: 'full pipeline, green but QC not selected', var: 'devSecOpsPipeline', fail: false, job: 'CertScanner-devsecops-pipeline', buildNumber: 343,
-         params: [DEPLOY_HIGHER_ENV: false], executed: fullStages - [QC], skipped: [STATIC, DYNAMIC, QC], result: 'SUCCESS', post: ['always', 'success']],
+         params: [DEPLOY_HIGHER_ENV: false], executed: fullStages - [QC], skipped: [QC], result: 'SUCCESS', post: ['always', 'success']],
         [name: 'full pipeline, stage failure', var: 'devSecOpsPipeline', fail: false, breakSast: true, job: 'CertScanner-devsecops-pipeline', buildNumber: 344,
-         params: [DEPLOY_HIGHER_ENV: true], executed: [MONITOR, BUILD, UNIT, NIQ], skipped: [STATIC] + (declaredFull - [MONITOR, BUILD, UNIT, NIQ, SAST]),
-         result: 'FAILURE', post: ['always', 'failure'], failedStage: SAST]
+         params: [DEPLOY_HIGHER_ENV: true], executed: [MONITOR, BUILD], skipped: fullStages - [MONITOR, BUILD, STATIC],
+         checks: [UNIT, NIQ, SAST], unreached: [SONAR], result: 'FAILURE', post: ['always', 'failure'], failedStage: STATIC, failedCheck: SAST]
 ]
 
 List<String> repositoryFiles = ['devsecops_config.yaml', 'config.yaml']
@@ -412,6 +422,7 @@ Closure verify = { Map spec ->
     String html = r.html as String
     List<String> log = j.log
     String name = spec.name as String
+    List<String> ran = (spec.executed as List) + checksOf(spec)
     check("${name}: the pipeline var runs to the end under the sandbox", !r.crash, r.crash)
     if (spec.failedStage) {
         check("${name}: the stage fails, the pipeline stops and the report is still written", var.stageFailures.size() == 1
@@ -426,6 +437,11 @@ Closure verify = { Map spec ->
     check("${name}: stages ${spec.skipped ? 'run and skipped' : 'run'} as the declarative pipeline defines them",
             var.executedStages == spec.executed && var.skippedStages == spec.skipped,
             "executed ${var.executedStages}, skipped ${var.skippedStages}")
+    List<String> shown = checksOf(spec).collect { String stage -> spec.sameTime ? "${stage} > ${stage}".toString() : stage as String }
+    check("${name}: Jenkins shows every check of ${STATIC} and of ${DYNAMIC} once, as a block of its own inside its stage, and no stage of the pipeline carries the name of a check",
+            j.nestedStages == shown && j.openStages.isEmpty() && !(var.executedStages + var.skippedStages).any { (staticChecks + testStages).contains(it) && spec.var != 'devSecOpsSASTScanningPipeline' && spec.var != 'devSecOpsNexusIqGoldenFixPipeline' }
+                    && (!spec.failedCheck || j.nestedResults[spec.failedCheck as String] == 'FAILURE'),
+            [nested: j.nestedStages, expected: shown, results: j.nestedResults])
     check("${name}: build result ${spec.result} and post conditions ${spec.post}", j.currentBuild.currentResult == spec.result && var.postConditions == spec.post,
             "${j.currentBuild.currentResult} ${var.postConditions}")
     check("${name}: the full report template is rendered, archived and published", html.contains('<h2>Pipeline Stages</h2>')
@@ -436,11 +452,11 @@ Closure verify = { Map spec ->
             ? html.substring(html.indexOf('<h2>Pipeline Stages</h2>'), html.indexOf("<div style='flex:1.4;min-width:620px;'>"))
             : ''
     int greyBoxes = flow.split('>SKIP<', -1).length - 1
-    int expectedGrey = ((spec.skipped as List) - NODE - STATIC - DYNAMIC - (spec.executed.contains(STATIC) ? [NIQ, SAST, SONAR] : [])
-            - (spec.executed.contains(DYNAMIC) ? testStages : [])).size() * 2
+    List<String> notRun = (spec.skipped as List).collectMany { it == STATIC ? staticChecks : (it == DYNAMIC ? testStages : [it]) } + ((spec.unreached ?: []) as List)
+    int expectedGrey = (notRun - NODE).size() * 2
     check("${name}: the stage flow shows what the stages collected, not empty grey boxes",
             flow && greyBoxes <= expectedGrey && flow.contains('&#9201;')
-                    && (!spec.executed.contains(UNIT) || !flow.contains('not measured')),
+                    && (!ran.contains(UNIT) || !flow.contains('not measured')),
             "grey SKIP boxes ${greyBoxes} (at most ${expectedGrey}), any stage duration ${flow.contains('&#9201;')}, coverage not measured ${flow.contains('not measured')}")
     check("${name}: release gate verdict written for the downstream pipeline", j.jsonFiles.containsKey('release-gate.json')
             && ((j.jsonFiles['release-gate.json'] as Map).allowed as boolean) == (spec.result == 'SUCCESS' && !spec.failedStage),
@@ -455,7 +471,7 @@ Closure verify = { Map spec ->
         check("${name}: the security_findings points of Nexus IQ add up to the vulnerabilities point of Nexus IQ", total == summed,
                 "vulnerabilities ${total}, security_findings ${summed}")
     }
-    if (spec.executed.contains(UNIT)) {
+    if (ran.contains(UNIT)) {
         check("${name}: each service reads its coverage reports with one scan and the report lists them",
                 j.calls.count { it.startsWith('sh [Coverage: find and read the reports] ') } == 2
                         && html.contains('<th>Report</th>') && html.contains('>All services</div>'),
@@ -552,6 +568,16 @@ Closure verify = { Map spec ->
     if (spec.executed.contains(SNAPSHOT) && !spec.mavenVmDelivery) {
         check("${name}: the OpenShift image is built and copied to Nexus", (r.openshift as FakeOpenShift).calls.contains('startBuild certscanner-api')
                 && log.any { it.contains('Copying blob') }, (r.openshift as FakeOpenShift).calls)
+        String labelStep = j.calls.find { it.startsWith('sh [OpenShift: image labels in the Dockerfile of the build context] ') } ?: ''
+        List<String> labelLines = labelStep.readLines()
+        check("${name}: the image labels are written to the Dockerfile of the build context, the copy OpenShift builds the image from, and not only to the Dockerfile of the repository",
+                labelLines.size() == 4 && labelLines[0].endsWith("echo >> 'target/docker/Dockerfile'")
+                        && labelLines[1] == "echo 'LABEL com.bbh.app.name=certscanner-api' >> 'target/docker/Dockerfile'"
+                        && labelLines[2] ==~ /echo 'LABEL com\.bbh\.app\.version=[^']+' >> 'target\/docker\/Dockerfile'/
+                        && labelLines[3] ==~ /echo 'LABEL com\.bbh\.image\.build=[^']+-\d{8}-\d{6}' >> 'target\/docker\/Dockerfile'/
+                        && j.calls.any { it.startsWith('sh echo LABEL com.bbh.app.name=certscanner-api >> openshift/Dockerfile') }
+                        && log.any { it.endsWith(': the image labels are written to target/docker/Dockerfile, the Dockerfile the image is built from') },
+                [labelStep] + j.calls.findAll { it.contains('LABEL com.bbh') })
     }
     if (spec.executed.contains(RD) && spec.var == 'devSecOpsPipeline') {
         check("${name}: the VM project is deployed through UrbanCode Deploy", j.calls.count('step UCDeployPublisher') == 2, j.calls.findAll { it.startsWith('step') })
@@ -560,7 +586,7 @@ Closure verify = { Map spec ->
         check("${name}: QC deployment rolls out the OpenShift image built in this run", (r.openshift as FakeOpenShift).calls.any { it.startsWith('rollout status') }
                 && !log.any { it.contains('buildTag) is not defined') }, (r.openshift as FakeOpenShift).calls)
     }
-    if (spec.fail && spec.executed.contains(UNIT)) {
+    if (spec.fail && ran.contains(UNIT)) {
         check("${name}: failing unit tests keep the pipeline going with an orange stage", html.contains('Unit tests failed (script returned exit code 1)'),
                 'unit test failure not reported')
     }
@@ -568,7 +594,7 @@ Closure verify = { Map spec ->
         String tools = j.env.vars.APPSCAN_TOOLS_DIR
         check("${name}: the AppScan client is unpacked in the workspace", tools == '/ws/.appscan-tools', tools)
     }
-    if (spec.executed.contains(STATIC)) {
+    if (spec.sameTime && spec.executed.contains(STATIC)) {
         List<String> calls = j.calls
         int copied = calls.findIndexOf { it.startsWith('sh [Copy the workspace for the SAST compile and scan]') }
         int started = calls.indexOf('parallel 4')
@@ -599,8 +625,9 @@ Closure verify = { Map spec ->
                 !html.contains("<section id='parallel-stages'") && html.contains('>Static analysis: runs in parallel</span>') && html.contains('>the longest of the '),
                 'the parallel steps are not marked in the report')
         List<String> staticBlocks = [UNIT, NIQ, SAST, SONAR].collect { "${it} > ${it}".toString() }
-        check("${name}: Jenkins shows Unit tests, Nexus IQ, SAST and SonarQube as four blocks of their own inside ${STATIC}, each in its own parallel branch",
-                j.nestedStages.findAll { String entry -> staticBlocks.contains(entry) } == staticBlocks && j.openStages.isEmpty(), j.nestedStages)
+        check("${name}: Jenkins shows Unit tests, Nexus IQ, SAST and SonarQube as four blocks of their own inside ${STATIC}, each in its own parallel branch (${staticBranches.join(', ')})",
+                j.nestedStages.findAll { String entry -> staticBlocks.contains(entry) } == staticBlocks && j.openStages.isEmpty() && j.parallelGroups.count(staticBranches) == 1,
+                [stages: j.nestedStages, branches: j.parallelGroups])
         String staticBanner = (html =~ /<div class='parallel-block'.*?<\/div><\/div>/).collect { it as String }.find { it.contains('Parallel block &middot; Static analysis<') } ?: ''
         List<String> staticNotes = [UNIT, NIQ, SAST, SONAR].collect { String stage -> (boxOf(html, "${stage} - gui".toString()) =~ /<div class='parallel-note'.*?<\/div>/).collect { it as String }.join('|') }
         check("${name}: the Pipeline Stages panel of the report opens the four stages with one Parallel block line that names them and their time together and one after another, and every stage says which stages it ran in parallel with",
@@ -610,14 +637,14 @@ Closure verify = { Map spec ->
                         && staticNotes[2].contains('</span> with Unit tests, Nexus IQ, SonarQube') && staticNotes[3].contains('</span> with Unit tests, Nexus IQ, SAST')
                         && html.contains("<div class='parallel-link'") && html.contains('>Ran in parallel - Static analysis: Unit tests, Nexus IQ, SAST, SonarQube'),
                 [banner: staticBanner, notes: staticNotes])
-    } else if ([UNIT, NIQ, SAST, SONAR].every { spec.executed.contains(it) } && !spec.env) {
-        check("${name}: by default Unit tests, Nexus IQ, SAST and SonarQube run one after another as stages of the pipeline, the log says so and names the build parameter and the key that run them at the same time, and the report marks no parallel block",
-                !j.calls.any { it.startsWith('withEnv [DSO_PARALLEL_BRANCH=') } && j.nestedStages.isEmpty()
-                        && log.contains('[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time')
+    } else if (ran.containsAll(staticChecks) && !spec.env) {
+        check("${name}: by default Unit tests, Nexus IQ, SAST and SonarQube run one after another as four blocks inside ${STATIC}, the log says so and names the build parameter and the key that run them at the same time, and the report marks no parallel block",
+                !j.calls.any { it.startsWith('withEnv [DSO_PARALLEL_BRANCH=') } && j.nestedStages.findAll { staticChecks.contains(it) } == staticChecks && !j.parallelGroups.contains(staticBranches)
+                        && log.contains('[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_SECURITY_STEPS_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time')
                         && !html.contains("class='parallel-") && !html.contains('Ran in parallel'),
                 log.findAll { it.startsWith('[STATIC] ') } + j.nestedStages)
     }
-    if (spec.executed.contains(DYNAMIC)) {
+    if (spec.sameTime && spec.executed.contains(DYNAMIC)) {
         List<String> calls = j.calls
         List<Integer> branches = testStages.collect { calls.indexOf("withEnv [DSO_PARALLEL_BRANCH=${it}]".toString()) }
         List<String> dynamicLines = log.findAll { it.startsWith('[DYNAMIC] ') || it.startsWith('[PARALLEL] Dynamic analysis') }
@@ -631,13 +658,14 @@ Closure verify = { Map spec ->
         List<String> dynamicBlocks = testStages.collect { "${it} > ${it}".toString() }
         String dynamicBanner = (html =~ /<div class='parallel-block'.*?<\/div><\/div>/).collect { it as String }.find { it.contains('Parallel block &middot; Dynamic analysis<') } ?: ''
         check("${name}: Jenkins shows the regression, smoke and performance tests and DAST as four blocks of their own inside ${DYNAMIC}, and the report opens them with one Parallel block line",
-                j.nestedStages.findAll { String entry -> dynamicBlocks.contains(entry) } == dynamicBlocks
+                j.nestedStages.findAll { String entry -> dynamicBlocks.contains(entry) } == dynamicBlocks && j.parallelGroups.count(dynamicBranches) == 1
                         && dynamicBanner.contains(' stages ran at the same time &bull; together <b>') && html.count("Parallel block &middot; Dynamic analysis<") == 1,
                 [stages: j.nestedStages, banner: dynamicBanner])
-    } else if (testStages.every { spec.executed.contains(it) } && !spec.env) {
-        check("${name}: by default the regression, smoke and performance tests and DAST run one after another as stages of the pipeline and the log names the build parameter and the key that run them at the same time",
-                log.contains('[DYNAMIC] Regression, Smoke and Performance tests and DAST run one after another, the default - the build parameter RUN_IN_PARALLEL or dynamicAnalysis.parallel: true runs them at the same time'),
-                log.findAll { it.startsWith('[DYNAMIC] ') })
+    } else if (ran.containsAll(testStages) && !spec.env) {
+        check("${name}: by default the regression, smoke and performance tests and DAST run one after another as four blocks inside ${DYNAMIC} and the log names the build parameter and the key that run them at the same time",
+                j.nestedStages.findAll { testStages.contains(it) } == testStages && !j.parallelGroups.contains(dynamicBranches)
+                        && log.contains('[DYNAMIC] Regression, Smoke and Performance tests and DAST run one after another, the default - the build parameter RUN_SECURITY_STEPS_IN_PARALLEL or dynamicAnalysis.parallel: true runs them at the same time'),
+                log.findAll { it.startsWith('[DYNAMIC] ') } + j.nestedStages)
     }
     Map loggedResults = [:]
     (log.join('\n') =~ /\[STAGE\]  ([^\n]+)\n\[RESULT\] (\S+)/).each { loggedResults[it[1] as String] = it[2] as String }
@@ -714,16 +742,9 @@ Closure verify = { Map spec ->
 }
 specs.each(verify)
 
-Closure inParallel = { List stages -> stages.collectMany { it == NIQ ? [STATIC] : (it == REGRESSION ? [DYNAMIC] : (it in [UNIT, SAST, SONAR, SMOKE, PERFORMANCE, DAST] ? [] : [it])) } }
-Closure skippedInParallel = { Map base ->
-    List left = (base.skipped as List) - [STATIC, DYNAMIC]
-    List declared = (base.var == 'devSecOpsExtendedPipeline' ? [] : [UNIT, NIQ, SAST, SONAR]) + ((base.executed as List).contains(REGRESSION) ? testStages : [])
-    declared + left
-}
 ['security pipeline, green', 'security pipeline, orange', 'full pipeline, green', 'full pipeline, orange', 'extended pipeline, green', 'extended pipeline, orange'].each { String from ->
     Map base = specs.find { it.name == from } as Map
-    verify(base + [name: "${from}, parallel stages".toString(), parallel: true, golden: from, compare: 'sections',
-                   executed: inParallel(base.executed as List), skipped: skippedInParallel(base)] + (from == 'full pipeline, orange' ? [baseline: 'parallel'] : [:]))
+    verify(base + [name: "${from}, parallel stages".toString(), parallel: true, sameTime: true, golden: from, compare: 'sections'] + (from == 'full pipeline, orange' ? [baseline: 'parallel'] : [:]))
 }
 verify((specs.find { it.name == 'full pipeline, green' } as Map) + [name: 'full pipeline, green, parallel stages switched off by the environment',
                                                                      golden: 'full pipeline, green', parallel: true,
@@ -1032,7 +1053,7 @@ Map nodeFailure = runPipeline([name: 'full pipeline, Node.js build failure', var
                                buildNumber: 358, params: [DEPLOY_HIGHER_ENV: true], configure: { Map p -> nodeOf(p, 'gui').node = [enabled: true] }])
 FakeCpsScript nodeFailureVar = nodeFailure.var as FakeCpsScript
 check('full pipeline, Node.js build failure: the stage fails hard and the later stages are skipped',
-        !nodeFailure.crash && nodeFailureVar.executedStages == [MONITOR] && nodeFailureVar.skippedStages == [STATIC] + declaredFull.drop(2)
+        !nodeFailure.crash && nodeFailureVar.executedStages == [MONITOR] && nodeFailureVar.skippedStages == fullStages.drop(2)
                 && nodeFailureVar.stageFailures.size() == 1 && nodeFailureVar.stageFailures[0].startsWith(BUILD)
                 && (nodeFailure.j as FakeScript).currentBuild.currentResult == 'FAILURE',
         [nodeFailure.crash, nodeFailureVar.executedStages, nodeFailureVar.stageFailures])
@@ -1116,7 +1137,7 @@ int otherCopy = otherTasksJenkins.calls.indexOf("withEnv [WORKSPACE=${sastCopy}]
 int otherRemoved = otherTasksJenkins.calls.findIndexOf { it.startsWith('sh [Remove the SAST copy of the workspace]') }
 int otherCompile = otherTasksJenkins.calls.findIndexOf { it.startsWith('sh [Gradle: compileJava]') }
 check('full pipeline, parallel stages, SAST compile with other Gradle tasks: the SAST compile runs in the copy of the workspace, so the four stages stay parallel and Nexus IQ scans the files of Build artifact',
-        stagesOf(otherTasks)[0].contains(STATIC) && !staticLog(otherTasks).any { it.contains('other Gradle tasks') }
+        sameTimeOf(otherTasks)[0] && !staticLog(otherTasks).any { it.contains('other Gradle tasks') }
                 && otherCopy >= 0 && otherCopy < otherCompile && otherCompile < otherRemoved
                 && (otherTasks.evaluatedAt as List<Integer>).max() < otherCompile,
         staticLog(otherTasks) + stagesOf(otherTasks) + [otherCopy, otherCompile, otherRemoved])
@@ -1145,34 +1166,48 @@ Map optOut = focused([name: 'full pipeline, parallel stages, one service opts ou
                       configure: { Map p -> (p['backend-api'] as Map).staticAnalysis = [parallel: false] }])
 Map optIn = focused([name: 'full pipeline, parallel stages, one service asks for them', buildNumber: 372,
                      configure: { Map p -> (p.gui as Map).staticAnalysis = [parallel: true] }])
-Map ticked = focused([name: 'full pipeline, parallel stages, RUN_IN_PARALLEL ticked', buildNumber: 373, params: [DEPLOY_HIGHER_ENV: true, RUN_IN_PARALLEL: true]])
-Map tickedOff = focused([name: 'full pipeline, parallel stages, RUN_IN_PARALLEL ticked and the variable false', buildNumber: 374,
-                         params: [DEPLOY_HIGHER_ENV: true, RUN_IN_PARALLEL: true], env: [DSO_STATIC_ANALYSIS_PARALLEL: 'false']])
+Map ticked = focused([name: 'full pipeline, parallel stages, RUN_SECURITY_STEPS_IN_PARALLEL ticked', buildNumber: 373, params: [DEPLOY_HIGHER_ENV: true, RUN_SECURITY_STEPS_IN_PARALLEL: true]])
+Map tickedOff = focused([name: 'full pipeline, parallel stages, RUN_SECURITY_STEPS_IN_PARALLEL ticked and the variable false', buildNumber: 374,
+                         params: [DEPLOY_HIGHER_ENV: true, RUN_SECURITY_STEPS_IN_PARALLEL: true], env: [DSO_STATIC_ANALYSIS_PARALLEL: 'false']])
+Map formerName = focused([name: 'full pipeline, parallel stages, the former parameter RUN_IN_PARALLEL ticked', buildNumber: 375, params: [DEPLOY_HIGHER_ENV: true, RUN_IN_PARALLEL: true]])
+Map bothNames = focused([name: 'full pipeline, parallel stages, both parameter names', buildNumber: 376,
+                         params: [DEPLOY_HIGHER_ENV: true, RUN_SECURITY_STEPS_IN_PARALLEL: true, RUN_IN_PARALLEL: false]])
 Map wrongValue = focused([name: 'full pipeline, parallel stages, a value that is not a boolean', buildNumber: 370, parallel: true,
                           env: [DSO_DYNAMIC_ANALYSIS_PARALLEL: 'sometimes'], configure: { Map p -> (p.gui as Map).staticAnalysis = [parallel: 'often'] }])
 List<String> wrongLines = (wrongValue.j as FakeScript).log.findAll { it.startsWith('[WARN] [STATIC]') || it.startsWith('[WARN] [DYNAMIC]') }
 check('full pipeline, parallel stages: true in the defaults runs the Static analysis stage also with a SAST compile equal to the build command, DSO_STATIC_ANALYSIS_PARALLEL=true says that the variable decides, ' +
         'one service with staticAnalysis.parallel true switches the static analysis on and names itself while the tests and DAST stay one after another, ' +
         'and one service with staticAnalysis.parallel false keeps the four stages one after another and names itself',
-        stagesOf(equalCompile)[0].contains(STATIC) && staticLog(equalCompile)[0] == "${sameTime} (defaults.staticAnalysis.parallel: true)".toString()
-                && stagesOf(envOn)[0].contains(STATIC) && !stagesOf(envOn)[0].contains(DYNAMIC) && staticLog(envOn)[0] == "${sameTime} (DSO_STATIC_ANALYSIS_PARALLEL=true)".toString()
-                && stagesOf(optIn)[0].contains(STATIC) && !stagesOf(optIn)[0].contains(DYNAMIC) && staticLog(optIn)[0] == "${sameTime} (staticAnalysis.parallel: true of gui)".toString()
-                && !stagesOf(optOut)[0].contains(STATIC) && stagesOf(optOut)[0].contains(DYNAMIC)
-                && staticLog(optOut) == ["[STATIC] backend-api: staticAnalysis.parallel: false - ${oneByOne}".toString()],
-        [equalCompile, envOn, optIn, optOut].collect { stagesOf(it)[0] + staticLog(it) })
+        sameTimeOf(equalCompile)[0] && staticLog(equalCompile)[0] == "${sameTime} (defaults.staticAnalysis.parallel: true)".toString()
+                && sameTimeOf(envOn) == [true, false] && staticLog(envOn)[0] == "${sameTime} (DSO_STATIC_ANALYSIS_PARALLEL=true)".toString()
+                && sameTimeOf(optIn) == [true, false] && staticLog(optIn)[0] == "${sameTime} (staticAnalysis.parallel: true of gui)".toString()
+                && sameTimeOf(optOut) == [false, true]
+                && staticLog(optOut) == ["[STATIC] backend-api: staticAnalysis.parallel: false - ${oneByOne}".toString()]
+                && [equalCompile, envOn, optIn, optOut].every { stagesOf(it)[0] == fullStages },
+        [equalCompile, envOn, optIn, optOut].collect { sameTimeOf(it) + staticLog(it) })
 List<String> tickedDynamic = (ticked.j as FakeScript).log.findAll { it.startsWith('[DYNAMIC] ') }
-check('full pipeline, parallel stages, RUN_IN_PARALLEL ticked: the build parameter runs the static analysis and the tests with DAST at the same time without a key in the YAML and the log names it, ' +
+check('full pipeline, parallel stages, RUN_SECURITY_STEPS_IN_PARALLEL ticked: the build parameter runs the static analysis and the tests with DAST at the same time without a key in the YAML and the log names it, ' +
         'and DSO_STATIC_ANALYSIS_PARALLEL=false still keeps the four stages of the static analysis one after another',
-        stagesOf(ticked)[0].containsAll([STATIC, DYNAMIC]) && staticLog(ticked)[0] == "${sameTime} (the build parameter RUN_IN_PARALLEL is ticked)".toString()
-                && tickedDynamic[0] == '[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (the build parameter RUN_IN_PARALLEL is ticked)'
-                && !stagesOf(tickedOff)[0].contains(STATIC) && stagesOf(tickedOff)[0].contains(DYNAMIC)
+        sameTimeOf(ticked) == [true, true] && staticLog(ticked)[0] == "${sameTime} (the build parameter RUN_SECURITY_STEPS_IN_PARALLEL is ticked)".toString()
+                && tickedDynamic[0] == '[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (the build parameter RUN_SECURITY_STEPS_IN_PARALLEL is ticked)'
+                && sameTimeOf(tickedOff) == [false, true]
                 && staticLog(tickedOff) == ["[STATIC] DSO_STATIC_ANALYSIS_PARALLEL=false: ${oneByOne}".toString()]
-                && !(tickedOff.j as FakeScript).log.any { it.startsWith('[INFO] [STATIC] ') },
-        [ticked, tickedOff].collect { stagesOf(it)[0] + staticLog(it) } + tickedDynamic)
+                && !(tickedOff.j as FakeScript).log.any { it.startsWith('[INFO] [STATIC] ') }
+                && (ticked.var as FakeCpsScript).parameterDescriptions.containsKey('RUN_SECURITY_STEPS_IN_PARALLEL') && !(ticked.var as FakeCpsScript).parameterDescriptions.containsKey('RUN_IN_PARALLEL'),
+        [ticked, tickedOff].collect { sameTimeOf(it) + staticLog(it) } + tickedDynamic)
+String formerNote = 'the build parameter RUN_IN_PARALLEL is the former name of RUN_SECURITY_STEPS_IN_PARALLEL - it still works, name the new one in the jobs and scripts that start this pipeline'
+List<String> formerInfo = (formerName.j as FakeScript).log.findAll { it.startsWith('[INFO] [STATIC] ') || it.startsWith('[INFO] [DYNAMIC] ') }
+check('full pipeline, parallel stages, the former parameter RUN_IN_PARALLEL ticked: a job or a script that still passes the former name runs both groups at the same time as before, the log names the parameter it read and its new name, ' +
+        'and with both names the new one decides without that note',
+        sameTimeOf(formerName) == [true, true] && staticLog(formerName)[0] == "${sameTime} (the build parameter RUN_IN_PARALLEL is ticked)".toString()
+                && formerInfo == ["[INFO] [STATIC] ${formerNote}".toString(), "[INFO] [DYNAMIC] ${formerNote}".toString()]
+                && sameTimeOf(bothNames) == [true, true] && staticLog(bothNames)[0] == "${sameTime} (the build parameter RUN_SECURITY_STEPS_IN_PARALLEL is ticked)".toString()
+                && !(bothNames.j as FakeScript).log.any { it.contains('former name') },
+        [formerName, bothNames].collect { sameTimeOf(it) + staticLog(it) } + formerInfo)
 check('full pipeline, parallel stages, a value that is not a boolean: each wrong value gets a [WARN] with the default it falls back to, and true in the defaults still runs the stages at the same time',
-        stagesOf(wrongValue)[0].containsAll([STATIC, DYNAMIC])
+        sameTimeOf(wrongValue) == [true, true]
                 && wrongLines == ["[WARN] [STATIC] gui: staticAnalysis.parallel: 'often' is neither true nor false - the default false is used",
-                                  "[WARN] [DYNAMIC] DSO_DYNAMIC_ANALYSIS_PARALLEL='sometimes' is neither true nor false - it is ignored and the build parameter RUN_IN_PARALLEL and dynamicAnalysis.parallel of the services decide, by default false"],
+                                  "[WARN] [DYNAMIC] DSO_DYNAMIC_ANALYSIS_PARALLEL='sometimes' is neither true nor false - it is ignored and the build parameter RUN_SECURITY_STEPS_IN_PARALLEL and dynamicAnalysis.parallel of the services decide, by default false"],
         wrongLines)
 
 Closure parallelRun = { Map spec -> runPipeline([var: 'devSecOpsPipeline', fail: false, parallel: true, job: 'CertScanner-devsecops-pipeline', params: [DEPLOY_HIGHER_ENV: true]] + spec) }
@@ -1183,7 +1218,7 @@ List<String> stoppedFailures = (stopped.var as FakeCpsScript).stageFailures
 String stoppedHtml = stopped.html as String
 check('full pipeline, stage failure, parallel stages: a SAST failure before the scans are queued fails Static analysis after Unit tests, Nexus IQ and SonarQube have finished, and the later stages are skipped',
         !stopped.crash && stoppedFailures.size() == 1 && stoppedFailures[0].startsWith(STATIC)
-                && stagesOf(stopped) == [[MONITOR, BUILD], [UNIT, NIQ, SAST, SONAR] + (declaredFull - [MONITOR, BUILD, UNIT, NIQ, SAST, SONAR])]
+                && stagesOf(stopped) == [[MONITOR, BUILD], fullStages - [MONITOR, BUILD, STATIC]] && sameTimeOf(stopped)[0]
                 && (stopped.evaluatedAt as List).size() == 2 && stoppedJenkins.calls.any { it.startsWith('sh [Gradle: sonarqube]') }
                 && [UNIT, NIQ, SAST, SONAR].collect { resultOf(stopped, it) } == ['PASS', 'PASS', 'FAIL', 'PASS']
                 && stoppedJenkins.calls.any { it.startsWith('sh [Remove the SAST copy of the workspace]') },
@@ -1204,7 +1239,7 @@ List<Map> goldenFixRuns = [false, true].collect { boolean on -> parallelRun([nam
 List<Map> goldenFixViews = goldenFixRuns.collect { viewOf(it) }
 check('full pipeline, orange, GoldenFix, parallel stages: the release gate, the InfluxDB lines, the report and the GoldenFix pull request equal those of the run one scan after another',
         ['release-gate.json', 'influx', 'report'].every { goldenFixViews[0][it] == goldenFixViews[1][it] } && goldenFixRuns.every { (it.goldenFixCalls as List).any { it.startsWith('PR ') } }
-                && goldenFixRuns[0].goldenFixCalls == goldenFixRuns[1].goldenFixCalls && stagesOf(goldenFixRuns[1])[0].contains(STATIC),
+                && goldenFixRuns[0].goldenFixCalls == goldenFixRuns[1].goldenFixCalls && sameTimeOf(goldenFixRuns[1])[0] && !sameTimeOf(goldenFixRuns[0])[0],
         goldenFixRuns.collect { it.goldenFixCalls })
 
 Closure sastNamesOf = { Map r ->
@@ -1213,7 +1248,7 @@ Closure sastNamesOf = { Map r ->
 }
 Map perServiceParallel = focused([name: 'full pipeline, AppScan settings per service, parallel stages', buildNumber: 351, parallel: true, configure: perServiceSettings])
 check('full pipeline, AppScan settings per service, parallel stages: the same logins, queued scan names, scan ID files and report names as one scan after another',
-        stagesOf(perServiceParallel)[0].contains(STATIC) && sastNamesOf(perServiceParallel) == sastNamesOf(perService), sastNamesOf(perServiceParallel))
+        sameTimeOf(perServiceParallel)[0] && sastNamesOf(perServiceParallel) == sastNamesOf(perService), sastNamesOf(perServiceParallel))
 
 println "\n${failures == 0 ? 'ALL PIPELINE SCENARIOS PASSED' : failures + ' PIPELINE SCENARIO CHECK(S) FAILED'}"
 System.exit(failures == 0 ? 0 : 1)

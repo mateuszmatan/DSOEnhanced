@@ -13,6 +13,7 @@ pipeline {
 
     parameters {
         booleanParam(name: 'DEPLOY_HIGHER_ENV', defaultValue: false, description: 'Deploy to the higher test region when every earlier stage is green')
+        booleanParam(name: 'RUN_SECURITY_STEPS_IN_PARALLEL', defaultValue: false, description: 'Run security and quality checks in parallel')
         choice(name: 'AGENT_NAME', choices: devSecOpsApi.pipelineConfig().agentNames, description: 'Jenkins agent label')
     }
 

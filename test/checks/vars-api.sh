@@ -35,12 +35,9 @@ if re.search(r'\bdevSecOpsApi\b', steps_code):
 
 monitor = 'Monitor source changes (download sources)'
 build = 'Build artifact'
-security = [monitor, build, 'Static analysis (in parallel)', 'Unit tests', 'Dependencies scan (Nexus IQ)',
-            'SAST - Static Application Security Tests - HCL AppScan', 'SCA (SonarQube)',
-            'Nexus delivery (Static analysis passed)']
+security = [monitor, build, 'Static analysis', 'Nexus delivery (Static analysis passed)']
 pull = 'Download artifacts from Nexus Repo'
-extended = [monitor, pull, 'Lower test region deployment', 'Dynamic analysis (in parallel)', 'Regression tests (>60% user stories coverage)',
-            'Smoke tests', 'Performance tests', 'DAST - Dynamic Application Security Tests - HCL AppScan',
+extended = [monitor, pull, 'Lower test region deployment', 'Dynamic analysis',
             'Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities', 'Higher test environment deployment']
 expected = {
     'vars/devSecOpsPipeline.groovy': security + [s for s in extended[1:] if s != pull],
@@ -54,6 +51,27 @@ for f, want in expected.items():
     if got != want:
         problems.append("%s declares stages %s but should declare %s" % (f, got, want))
 
+groups = {
+    'staticAnalysis': ['unitTests', 'dependenciesScan', 'sast', 'sonarQube'],
+    'dynamicAnalysis': ['regressionTests', 'smokeTests', 'performanceTests', 'dast'],
+}
+for group, checks in groups.items():
+    body = re.search(r'(?ms)^def %s\(.*?^}' % group, steps_src)
+    text = body.group(0) if body else ''
+    listed = re.findall(r'(?m)^\s+\(\w+\)\s*:\s*\{\s*(\w+)\(api', text)
+    if listed != checks:
+        problems.append("vars/devSecOpsSteps.groovy: %s must list each of %s once in its map of checks, found %s" % (group, checks, listed))
+    if len(re.findall(r'\bMap checks\b', text)) != 1:
+        problems.append("vars/devSecOpsSteps.groovy: %s must build one map of checks for both ways of running them" % group)
+    for f in sorted(glob.glob('vars/devSecOps*Pipeline.groovy')):
+        src = open(f).read()
+        if len(re.findall(r'\bdevSecOpsSteps\.%s\(' % group, src)) > 1:
+            problems.append("%s calls devSecOpsSteps.%s() more than once, so its stages would show twice" % (f, group))
+        if re.search(r'\bdevSecOpsSteps\.%s\(' % group, src):
+            for check in checks:
+                if re.search(r'\bdevSecOpsSteps\.%s\(' % check, src):
+                    problems.append("%s calls devSecOpsSteps.%s() next to devSecOpsSteps.%s(), which runs it already" % (f, check, group))
+
 wiring = open('vars/devSecOpsApi.groovy').read()
 for f in sorted(glob.glob('src/com/bbh/remediation/updater/*Updater.groovy')):
     name = os.path.basename(f)[:-7]
@@ -65,5 +83,5 @@ if problems:
     for p in problems:
         print("  " + p)
     sys.exit(1)
-print("VARS API CHECK PASSED - shared methods resolve and the full pipeline equals security plus extended, without the Nexus download")
+print("VARS API CHECK PASSED - shared methods resolve, the full pipeline equals security plus extended, without the Nexus download, and each check of the static and dynamic analysis is listed once")
 PY

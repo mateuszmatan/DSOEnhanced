@@ -409,6 +409,7 @@ class FakeScript extends GroovyObjectSupport implements Serializable {
     List<String> parallelOrder = []
     long waitSleepMs = 0L
     List<Map> parallelRuns = []
+    List<List<String>> parallelGroups = []
     List<String> waitChecks = []
 
     def waitUntil(Closure body) {
@@ -435,6 +436,7 @@ class FakeScript extends GroovyObjectSupport implements Serializable {
         }
     }
     def parallel(Map branches) {
+        parallelGroups << branches.keySet().findAll { it != 'failFast' }.collect { it as String }
         if (interleave) return interleaved(branches)
         calls << "parallel ${branches.keySet().findAll { it != 'failFast' }.size()}".toString()
         boolean failFast = branches.failFast == true

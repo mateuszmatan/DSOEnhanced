@@ -250,7 +250,7 @@ private List _branchToolEnv(Map cfg) {
     return vars
 }
 
-def runInParallel(String group, List names, Map bodies, List scanners = []) {
+def runInParallel(String group, List names, Map bodies, List scanners = [], Map labels = [:]) {
     _setup()
     if (_branches) error "[PARALLEL] ${group} cannot start inside another group of parallel stages"
     _branchEnv = [JAVA_HOME: (env.JAVA_HOME ?: '') as String, PATH: (env.PATH ?: '') as String]
@@ -266,7 +266,7 @@ def runInParallel(String group, List names, Map bodies, List scanners = []) {
         kit.waitMs = 0L
         kit.branch = name
         _branches[name] = kit
-        branches[name] = {
+        branches[((labels ?: [:])[name] ?: name) as String] = {
             long start = System.currentTimeMillis()
             try {
                 withEnv(["DSO_PARALLEL_BRANCH=${name}"]) {
@@ -513,8 +513,9 @@ def parallelTests() {
 }
 
 private boolean _parallelSwitch(String block, def forced, String envName, String parallelText, String sequentialText) {
+    Map request = BuildUtils.parallelRequest(params[BuildUtils.parallelParameter()], params[BuildUtils.formerParallelParameter()])
     String parameter = BuildUtils.parallelParameter()
-    Map decision = BuildUtils.parallelSwitch(_state.projectsAllCfg, _state.cfgDefaults, block, forced, envName, params[parameter])
+    Map decision = BuildUtils.parallelSwitch(_state.projectsAllCfg, _state.cfgDefaults, block, forced, envName, request.value, request.name as String)
     String tag = block == 'staticAnalysis' ? '[STATIC]' : '[DYNAMIC]'
     for (def warning : (decision.warnings as List)) echo "[WARN] ${tag} ${warning}"
     for (def note : (decision.notes as List)) echo "[INFO] ${tag} ${note}"
@@ -533,7 +534,7 @@ private boolean _parallelSwitch(String block, def forced, String envName, String
 
 private String _parallelOrigin(Map decision, String envName, String parameter) {
     if (decision.source == envName) return "${envName}=true".toString()
-    if (decision.source == parameter) return "the build parameter ${parameter} is ticked".toString()
+    if (decision.source in [parameter, BuildUtils.formerParallelParameter()]) return "the build parameter ${decision.source} is ticked".toString()
     if (decision.source == 'defaults') return "${_defaultsOrigin()}${decision.key}: true".toString()
     return "${decision.key}: true of ${(decision.optedIn as List).join(', ')}".toString()
 }

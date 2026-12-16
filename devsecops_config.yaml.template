@@ -51,12 +51,12 @@ projects:
                                      # unless another service of the run sets false
                                      # (SAST then compiles in a copy of the workspace; on a Windows agent the other three take turns on the workspace)
                                      # [default: false, one after another, so the key can be left out; the environment variable
-                                     #  DSO_STATIC_ANALYSIS_PARALLEL decides first, then the build parameter RUN_IN_PARALLEL]
+                                     #  DSO_STATIC_ANALYSIS_PARALLEL decides first, then the build parameter RUN_SECURITY_STEPS_IN_PARALLEL]
 
     dynamicAnalysis:
       parallel: false                # true: regression, smoke and performance tests and DAST at the same time, unless another service sets false
                                      # [default: false, one after another, so the key can be left out; the environment variable
-                                     #  DSO_DYNAMIC_ANALYSIS_PARALLEL decides first, then the build parameter RUN_IN_PARALLEL]
+                                     #  DSO_DYNAMIC_ANALYSIS_PARALLEL decides first, then the build parameter RUN_SECURITY_STEPS_IN_PARALLEL]
 
     influx:                          # InfluxDB DORA metrics (optional)
       enabled:   false

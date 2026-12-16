@@ -76,31 +76,27 @@ def dependenciesScan(def api) {
 }
 
 def staticAnalysis(def api) {
-    if (!api.parallelScans()) {
-        unitTests(api)
-        dependenciesScan(api)
-        sast(api)
-        sonarQube(api)
-        return
-    }
+    String unit = 'Unit tests'
+    String niq = 'Dependencies scan (Nexus IQ)'
+    String sastStage = 'SAST - Static Application Security Tests - HCL AppScan'
+    String sonar = 'SCA (SonarQube)'
+    List order = [unit, niq, sastStage, sonar]
+    Map checks = [
+            (unit)     : { unitTests(api) },
+            (niq)      : { dependenciesScan(api) },
+            (sastStage): { sast(api) },
+            (sonar)    : { sonarQube(api) }
+    ]
+    boolean sameTime = api.parallelScans()
     api.stageGroup('Static analysis') {
-        if (api.prepareSastWorkspace()) {
-            String unit = 'Unit tests'
-            String niq = 'Dependencies scan (Nexus IQ)'
-            String sastStage = 'SAST - Static Application Security Tests - HCL AppScan'
-            String sonar = 'SCA (SonarQube)'
-            api.runInParallel('Static analysis', [unit, niq, sastStage, sonar], [
-                    (unit)     : { unitTests(api) },
-                    (niq)      : { dependenciesScan(api) },
-                    (sastStage): { sast(api) },
-                    (sonar)    : { sonarQube(api) }
-            ], [['coverage', 'unit'], ['niq'], ['sast'], ['sonar', 'sca']])
+        if (!sameTime) {
+            runInOrder(order, checks)
+        } else if (api.prepareSastWorkspace()) {
+            api.runInParallel('Static analysis', order, checks, [['coverage', 'unit'], ['niq'], ['sast'], ['sonar', 'sca']],
+                    [(unit): 'Unit tests', (niq): 'Nexus IQ', (sastStage): 'AppScan', (sonar): 'SonarQube'])
         } else if (api.sastCompileOverrides()) {
             echo "[STATIC] ${api.sastCompileOverrides().join(', ')}: the SAST compile runs other Gradle tasks or Maven goals than the build command in the workspace, so it may not rebuild the files Nexus IQ scans: Unit tests, Nexus IQ, SAST and SonarQube run one after another"
-            unitTests(api)
-            dependenciesScan(api)
-            sast(api)
-            sonarQube(api)
+            runInOrder(order, checks)
         } else {
             api.scanWhileSastRuns({ sastQueue(api) }, {
                 unitTests(api)
@@ -109,7 +105,15 @@ def staticAnalysis(def api) {
             }, { sastResults(api) })
         }
     }
-    decorateStaticPullRequests(api)
+    if (sameTime) {
+        decorateStaticPullRequests(api)
+    }
+}
+
+def runInOrder(List order, Map checks) {
+    for (int i = 0; i < order.size(); i++) {
+        (checks[order[i]] as Closure).call()
+    }
 }
 
 def decorateStaticPullRequests(def api) {
@@ -119,24 +123,25 @@ def decorateStaticPullRequests(def api) {
 }
 
 def dynamicAnalysis(def api, Map options = [:]) {
-    if (!api.parallelTests()) {
-        regressionTests(api)
-        smokeTests(api)
-        performanceTests(api)
-        dast(api, options)
-        return
-    }
     String regression = 'Regression tests (>60% user stories coverage)'
     String smoke = 'Smoke tests'
     String performance = 'Performance tests'
     String dastStage = 'DAST - Dynamic Application Security Tests - HCL AppScan'
+    List order = [regression, smoke, performance, dastStage]
+    Map checks = [
+            (regression) : { regressionTests(api) },
+            (smoke)      : { smokeTests(api) },
+            (performance): { performanceTests(api) },
+            (dastStage)  : { dast(api, options) }
+    ]
+    boolean sameTime = api.parallelTests()
     api.stageGroup('Dynamic analysis') {
-        api.runInParallel('Dynamic analysis', [regression, smoke, performance, dastStage], [
-                (regression) : { regressionTests(api) },
-                (smoke)      : { smokeTests(api) },
-                (performance): { performanceTests(api) },
-                (dastStage)  : { dast(api, options) }
-        ], [['dast']])
+        if (sameTime) {
+            api.runInParallel('Dynamic analysis', order, checks, [['dast']],
+                    [(regression): 'Regression tests', (smoke): 'Smoke tests', (performance): 'Performance tests', (dastStage): 'DAST'])
+        } else {
+            runInOrder(order, checks)
+        }
     }
 }
 

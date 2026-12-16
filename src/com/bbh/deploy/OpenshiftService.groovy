@@ -122,6 +122,16 @@ ${addFileCopy}
         script.sh "echo LABEL com.bbh.app.name=$appName >> ${dockerfilePath}"
         script.sh "echo LABEL com.bbh.app.version=$appVersion >> ${dockerfilePath}"
         script.sh "echo LABEL com.bbh.image.build=$buildTag >> ${dockerfilePath}"
+        String contextDockerfile = BuildUtils.contextDockerfile(dockerfilePath, buildSourcePath)
+        if (contextDockerfile) {
+            script.sh(label: 'OpenShift: image labels in the Dockerfile of the build context', script: [
+                    "echo >> '${contextDockerfile}'",
+                    "echo 'LABEL com.bbh.app.name=${appName}' >> '${contextDockerfile}'",
+                    "echo 'LABEL com.bbh.app.version=${appVersion}' >> '${contextDockerfile}'",
+                    "echo 'LABEL com.bbh.image.build=${buildTag}' >> '${contextDockerfile}'"
+            ].join('\n'))
+            script.echo "[OPENSHIFT] ${appName}: the image labels are written to ${contextDockerfile}, the Dockerfile the image is built from"
+        }
 
         def buildConfig = openshift.selector("bc",appName)
 
@@ -328,9 +338,12 @@ The parameter 'buildTag'           = ${buildTag}
             script.echo "Running extended pipeline ${job}"
             List parameters = [script.string(name: 'AGENT_NAME', value: script.params.AGENT_NAME)]
             String parallel = BuildUtils.parallelParameter()
-            if (BuildUtils.strictBoolean(script.params[parallel]) == true) {
-                script.echo "The build parameter ${parallel} is ticked - it is handed to ${job}"
+            String former = BuildUtils.formerParallelParameter()
+            Map request = BuildUtils.parallelRequest(script.params[parallel], script.params[former])
+            if (BuildUtils.strictBoolean(request.value) == true) {
+                script.echo "The build parameter ${request.name} is ticked - it is handed to ${job} as ${parallel} and under its former name ${former}"
                 parameters << script.booleanParam(name: parallel, value: true)
+                parameters << script.booleanParam(name: former, value: true)
             }
             script.build job: job, wait: false, parameters: parameters
         } else {

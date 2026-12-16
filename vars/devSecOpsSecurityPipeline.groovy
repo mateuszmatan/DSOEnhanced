@@ -18,7 +18,7 @@ def call(Map config = [:]) {
             )
 
             booleanParam(
-                name:         'RUN_IN_PARALLEL',
+                name:         'RUN_SECURITY_STEPS_IN_PARALLEL',
                 defaultValue: false,
                 description:  "Run the unit tests, Nexus IQ, SAST and SonarQube at the same time in this build. Not ticked: staticAnalysis.parallel of the service in ${devSecOpsApi.settingsPlace()} decides, by default one after another"
             )
@@ -41,29 +41,8 @@ def call(Map config = [:]) {
                 steps { script { devSecOpsSteps.buildArtifacts(devSecOpsApi) } }
             }
 
-            stage('Static analysis (in parallel)') {
-                when { expression { return devSecOpsApi.parallelScans() } }
+            stage('Static analysis') {
                 steps { script { devSecOpsSteps.staticAnalysis(devSecOpsApi) } }
-            }
-
-            stage('Unit tests') {
-                when { expression { return !devSecOpsApi.parallelScans() } }
-                steps { script { devSecOpsSteps.unitTests(devSecOpsApi) } }
-            }
-
-            stage('Dependencies scan (Nexus IQ)') {
-                when { expression { return !devSecOpsApi.parallelScans() } }
-                steps { script { devSecOpsSteps.dependenciesScan(devSecOpsApi) } }
-            }
-
-            stage('SAST - Static Application Security Tests - HCL AppScan') {
-                when { expression { return !devSecOpsApi.parallelScans() } }
-                steps { script { devSecOpsSteps.sast(devSecOpsApi) } }
-            }
-
-            stage('SCA (SonarQube)') {
-                when { expression { return !devSecOpsApi.parallelScans() } }
-                steps { script { devSecOpsSteps.sonarQube(devSecOpsApi) } }
             }
 
             stage('Nexus delivery (Static analysis passed)') {

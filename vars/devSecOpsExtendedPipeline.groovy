@@ -18,7 +18,7 @@ def call(Map config = [:]) {
             )
 
             booleanParam(
-                name:         'RUN_IN_PARALLEL',
+                name:         'RUN_SECURITY_STEPS_IN_PARALLEL',
                 defaultValue: false,
                 description:  "Run the regression, smoke and performance tests and DAST at the same time in this build. Not ticked: dynamicAnalysis.parallel of the service in ${devSecOpsApi.settingsPlace()} decides, by default one after another"
             )
@@ -45,29 +45,8 @@ def call(Map config = [:]) {
                 steps { script { devSecOpsSteps.lowerRegionDeployment(devSecOpsApi, 'dod') } }
             }
 
-            stage('Dynamic analysis (in parallel)') {
-                when { expression { return devSecOpsApi.parallelTests() } }
+            stage('Dynamic analysis') {
                 steps { script { devSecOpsSteps.dynamicAnalysis(devSecOpsApi, [setupTools: true]) } }
-            }
-
-            stage('Regression tests (>60% user stories coverage)') {
-                when { expression { return !devSecOpsApi.parallelTests() } }
-                steps { script { devSecOpsSteps.regressionTests(devSecOpsApi) } }
-            }
-
-            stage('Smoke tests') {
-                when { expression { return !devSecOpsApi.parallelTests() } }
-                steps { script { devSecOpsSteps.smokeTests(devSecOpsApi) } }
-            }
-
-            stage('Performance tests') {
-                when { expression { return !devSecOpsApi.parallelTests() } }
-                steps { script { devSecOpsSteps.performanceTests(devSecOpsApi) } }
-            }
-
-            stage('DAST - Dynamic Application Security Tests - HCL AppScan') {
-                when { expression { return !devSecOpsApi.parallelTests() } }
-                steps { script { devSecOpsSteps.dast(devSecOpsApi, [setupTools: true]) } }
             }
 
             stage('Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities') {
