@@ -58,7 +58,7 @@ What you need before you start: the Bitbucket repository of the service, its App
 ### Step 1: Set the service up in OneView
 
 1. Open OneView, area DevSecOps, and start **Self-service**. It has five steps: Product, Pipeline, Services, Review and Next steps.
-2. Choose or create the product, then choose the pipeline: SAST, OSA (Nexus IQ with GoldenFix), Security or Full. For the whole way from the code to the higher test environment that is the Full pipeline. An Extended pipeline for the Security pipeline of a service is added afterwards with *Add pipeline* on the product page.
+2. Choose or create the product, then choose the pipeline: SAST, OSA (Nexus IQ with GoldenFix), Security, Extended or Full. For the whole way from the code to the higher test environment that is the Full pipeline. An Extended pipeline for the Security pipeline of a service is added in a second pass of Self-service; then name each of the two Jenkins jobs in the other pipeline with **Edit pipeline settings** on the product page.
 3. In the step Services, give the name of the service and its **Repository URL**, and click **Read sources and autofill**. OneView reads the repository and fills in the build tool, the build and unit test commands, the Node.js build switch and the deployment target; the list below the button says what it filled in and why.
 4. Fill in what the read cannot know: the AppScan application ID, and for a pipeline that deploys, the deployment target and the test jobs. A field you leave empty takes the Library default, which the hint under the field shows.
 5. Check the Review and save. Each service gets its pipeline with a pipeline key.
@@ -162,7 +162,7 @@ devSecOpsExtendedPipeline(
 
 Each diagram shows the stages of the pipeline in their order, where the artifact is after them, and the whole Jenkinsfile with the portal and without it. Click a diagram to open it in its full size. The small name under a stage is its step in a pipeline of your own ([chapter 6](#6-add-the-devsecops-calls-to-a-pipeline-that-exists)).
 
-The four static checks, and the three tests with DAST, run one after another by default. They run at the same time when the build asks for it: tick the build parameter `RUN_IN_PARALLEL` of the full, security or extended pipeline for one build, or set `staticAnalysis.parallel: true` and `dynamicAnalysis.parallel: true` for every build, in `devsecops_config.yaml` without the portal and with the two boxes of *Speed* in the Library defaults of OneView with it. Jenkins then shows every check as a block of its own inside *Static analysis (in parallel)* or *Dynamic analysis (in parallel)*, and the report names what ran at the same time. The stages and their results are the same either way.
+The four static checks, and the three tests with DAST, run one after another by default. They run at the same time when the build asks for it: tick the build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` of the full, security or extended pipeline for one build, or set `staticAnalysis.parallel: true` and `dynamicAnalysis.parallel: true` for every build, in `devsecops_config.yaml` without the portal and with the two boxes of *Speed* in the Library defaults of OneView with it. Jenkins shows every check once, as a block of its own inside the stage *Static analysis* or *Dynamic analysis*, in both orders, and in a parallel run the report names what ran at the same time. The stages and their results are the same either way.
 
 ### Full pipeline: devSecOpsPipeline
 
@@ -234,6 +234,7 @@ pipeline {
 
     parameters {
         booleanParam(name: 'DEPLOY_HIGHER_ENV', defaultValue: false, description: 'Deploy to the higher test region when every earlier stage is green')
+        booleanParam(name: 'RUN_SECURITY_STEPS_IN_PARALLEL', defaultValue: false, description: 'Run security and quality checks in parallel')
         choice(name: 'AGENT_NAME', choices: devSecOpsApi.pipelineConfig().agentNames, description: 'Jenkins agent label')
     }
 

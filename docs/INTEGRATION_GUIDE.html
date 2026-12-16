@@ -541,7 +541,7 @@ pre code {
 <h3 id="step-1-set-the-service-up-in-oneview">Step 1: Set the service up in OneView</h3>
 <ol>
 <li>Open OneView, area DevSecOps, and start <strong>Self-service</strong>. It has five steps: Product, Pipeline, Services, Review and Next steps.</li>
-<li>Choose or create the product, then choose the pipeline: SAST, OSA (Nexus IQ with GoldenFix), Security or Full. For the whole way from the code to the higher test environment that is the Full pipeline. An Extended pipeline for the Security pipeline of a service is added afterwards with <em>Add pipeline</em> on the product page.</li>
+<li>Choose or create the product, then choose the pipeline: SAST, OSA (Nexus IQ with GoldenFix), Security, Extended or Full. For the whole way from the code to the higher test environment that is the Full pipeline. An Extended pipeline for the Security pipeline of a service is added in a second pass of Self-service; then name each of the two Jenkins jobs in the other pipeline with <strong>Edit pipeline settings</strong> on the product page.</li>
 <li>In the step Services, give the name of the service and its <strong>Repository URL</strong>, and click <strong>Read sources and autofill</strong>. OneView reads the repository and fills in the build tool, the build and unit test commands, the Node.js build switch and the deployment target; the list below the button says what it filled in and why.</li>
 <li>Fill in what the read cannot know: the AppScan application ID, and for a pipeline that deploys, the deployment target and the test jobs. A field you leave empty takes the Library default, which the hint under the field shows.</li>
 <li>Check the Review and save. Each service gets its pipeline with a pipeline key.</li>
@@ -609,7 +609,7 @@ devSecOpsExtendedPipeline(
 <hr />
 <h2 id="5-the-five-pipelines-of-the-library">5. The Five Pipelines of the Library</h2>
 <p>Each diagram shows the stages of the pipeline in their order, where the artifact is after them, and the whole Jenkinsfile with the portal and without it. Click a diagram to open it in its full size. The small name under a stage is its step in a pipeline of your own (<a href="#6-add-the-devsecops-calls-to-a-pipeline-that-exists">chapter 6</a>).</p>
-<p>The four static checks, and the three tests with DAST, run one after another by default. They run at the same time when the build asks for it: tick the build parameter <code>RUN_IN_PARALLEL</code> of the full, security or extended pipeline for one build, or set <code>staticAnalysis.parallel: true</code> and <code>dynamicAnalysis.parallel: true</code> for every build, in <code>devsecops_config.yaml</code> without the portal and with the two boxes of <em>Speed</em> in the Library defaults of OneView with it. Jenkins then shows every check as a block of its own inside <em>Static analysis (in parallel)</em> or <em>Dynamic analysis (in parallel)</em>, and the report names what ran at the same time. The stages and their results are the same either way.</p>
+<p>The four static checks, and the three tests with DAST, run one after another by default. They run at the same time when the build asks for it: tick the build parameter <code>RUN_SECURITY_STEPS_IN_PARALLEL</code> of the full, security or extended pipeline for one build, or set <code>staticAnalysis.parallel: true</code> and <code>dynamicAnalysis.parallel: true</code> for every build, in <code>devsecops_config.yaml</code> without the portal and with the two boxes of <em>Speed</em> in the Library defaults of OneView with it. Jenkins shows every check once, as a block of its own inside the stage <em>Static analysis</em> or <em>Dynamic analysis</em>, in both orders, and in a parallel run the report names what ran at the same time. The stages and their results are the same either way.</p>
 <h3 id="full-pipeline-devsecopspipeline">Full pipeline: devSecOpsPipeline</h3>
 <p>One Jenkins job from the code to the higher test environment.</p>
 <p><a href="diagrams/integration-full-pipeline.svg"><img alt="Full pipeline: devSecOpsPipeline" src="diagrams/integration-full-pipeline.svg" /></a></p>
@@ -656,6 +656,7 @@ pipeline {
 
     parameters {
         booleanParam(name: 'DEPLOY_HIGHER_ENV', defaultValue: false, description: 'Deploy to the higher test region when every earlier stage is green')
+        booleanParam(name: 'RUN_SECURITY_STEPS_IN_PARALLEL', defaultValue: false, description: 'Run security and quality checks in parallel')
         choice(name: 'AGENT_NAME', choices: devSecOpsApi.pipelineConfig().agentNames, description: 'Jenkins agent label')
     }
 
