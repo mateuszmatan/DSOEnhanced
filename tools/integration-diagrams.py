@@ -256,8 +256,8 @@ QC = (OPT, 'Higher test environment deployment', 'higherEnvironmentDeployment', 
 FINISH = (REQ, 'Report, release-gate.json and metrics', 'finish / finishPipeline', 'required, post always')
 COMMIT = (ACTOR, 'Commit or pull request in Bitbucket', '', 'developer')
 JOB = (ACTOR, 'Jenkins job reads the Jenkinsfile', '', 'jenkins')
-STATIC = dict(frame='Static analysis', note='by default one after another; RUN_IN_PARALLEL: at the same time', boxes=[UNIT, NIQ, SAST, SONAR])
-DYNAMIC = dict(frame='Tests and DAST against the lower test region', note='by default one after another; RUN_IN_PARALLEL: at the same time',
+STATIC = dict(frame='Static analysis', note='one stage in Jenkins, by default one after another; RUN_SECURITY_STEPS_IN_PARALLEL: at the same time', boxes=[UNIT, NIQ, SAST, SONAR])
+DYNAMIC = dict(frame='Tests and DAST against the lower test region', note='one stage in Jenkins, by default one after another; RUN_SECURITY_STEPS_IN_PARALLEL: at the same time',
                boxes=[REGRESSION, SMOKE, PERFORMANCE, DAST])
 
 

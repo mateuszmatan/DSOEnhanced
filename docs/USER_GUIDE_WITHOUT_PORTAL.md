@@ -28,6 +28,7 @@
 - [17. SAST REST API and the AppScan API key](#17-sast-rest-api-and-the-appscan-api-key)
 - [18. Corrections Made at BBH (2026-12-08)](#18-corrections-made-at-bbh-2026-12-08)
 - [19. One After Another by Default, Credentials From OIS First (2026-12-09)](#19-one-after-another-by-default-credentials-from-ois-first-2026-12-09)
+- [20. Every Check Once in Jenkins (2026-12-15)](#20-every-check-once-in-jenkins-2026-12-15)
 
 ---
 
@@ -211,8 +212,8 @@ Static security analysis executed in the cloud:
 
 - **One after another by default, in parallel on request:**
   - By default the unit tests, Nexus IQ, SAST and SonarQube run one after another, as four stages of the pipeline.
-  - A parallel run is asked for explicitly: tick the build parameter `RUN_IN_PARALLEL` for one build, set `staticAnalysis.parallel: true` in a service of `devsecops_config.yaml` for every build of the job, or set `DSO_STATIC_ANALYSIS_PARALLEL=true` in the Jenkins environment. SAST then runs at the same time as the unit tests, Nexus IQ and SonarQube, in the Jenkins stage *Static analysis (in parallel)*: it generates the IRX archive in a copy of the workspace, submits the scan to HCL ASOC and reads the results when the scan ends. On a Windows agent the unit tests, Nexus IQ and SonarQube also take turns on the workspace, because a .NET build there locks the files Nexus IQ scans.
-  - In a parallel run Jenkins shows each of the four as a block of its own inside *Static analysis (in parallel)*, with its own state, time and log, and the report marks the stages that ran at the same time and shows how long they took one after another and in parallel ([chapter 19](#19-one-after-another-by-default-credentials-from-ois-first-2026-12-09)).
+  - A parallel run is asked for explicitly: tick the build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` for one build, set `staticAnalysis.parallel: true` in a service of `devsecops_config.yaml` for every build of the job, or set `DSO_STATIC_ANALYSIS_PARALLEL=true` in the Jenkins environment. SAST then runs at the same time as the unit tests, Nexus IQ and SonarQube, in the Jenkins stage *Static analysis*: it generates the IRX archive in a copy of the workspace, submits the scan to HCL ASOC and reads the results when the scan ends. On a Windows agent the unit tests, Nexus IQ and SonarQube also take turns on the workspace, because a .NET build there locks the files Nexus IQ scans.
+  - Jenkins shows each of the four once, as a block of its own inside the stage *Static analysis*, with its own state, time and log, in both orders. In a parallel run the report marks the stages that ran at the same time and shows how long they took one after another and in parallel ([chapter 19](#19-one-after-another-by-default-credentials-from-ois-first-2026-12-09)).
   - `staticAnalysis.parallel: false` in a service, or `DSO_STATIC_ANALYSIS_PARALLEL=false` in the Jenkins environment or in the node properties of one agent, keeps the four stages one after another.
 - **Credentials Configuration:**
   - SAST and DAST of every service sign in with the one API key of the functional HCL ASOC user, kept by the DevSecOps team in the library defaults (`asoc.keyId` and the Jenkins Secret text credential named in `asoc.token` of `resources/com/bbh/devsecops/defaults.yaml`).
@@ -307,13 +308,13 @@ tools:
 For every module in a multi-module project and every repository attached to a multi-repository project:
 
 1. **Stage 1: Build Artifact (without tests):** The pipeline first builds application artifacts for every service/module without executing unit tests (e.g., `-DskipTests` / `-x test`, or `NuGet.exe` + `MSBuild.exe` / `dotnet build` for .NET). If a Node.js build is configured (`build.node.enabled: true`), npm commands run as Stage 0 before compiling the backend application.
-2. **Stage 2: Static analysis (Unit Tests with Coverage + Nexus IQ + SAST + SonarQube -> Golden PR):** by default the four run one after another, as four stages; with the build parameter `RUN_IN_PARALLEL` or `staticAnalysis.parallel: true` they run as parallel branches of the Jenkins stage *Static analysis (in parallel)*, each as a block of its own.
+2. **Stage 2: Static analysis (Unit Tests with Coverage + Nexus IQ + SAST + SonarQube -> Golden PR):** the four are four blocks of the Jenkins stage *Static analysis*, each shown once. By default they run one after another; with the build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` or `staticAnalysis.parallel: true` they run as parallel branches of that stage.
    - **Unit Tests & Coverage (per module/repository):** Runs automated unit tests (`vstest.console.exe`, `dotnet test`, Gradle, Maven, pytest, npm, Flutter, Cypress), parses `.trx` and JUnit XML results, and aggregates JaCoCo, Cobertura, OpenCover & LCOV code coverage per module/repository.
    - **Nexus IQ & GoldenFix:** Evaluates open-source dependencies against security policies, upgrades shared `versionCatalogRepo` catalogs first and local manifests second, and raises/updates the Golden Pull Request.
    - **SAST (HCL AppScan):** In a parallel run it compiles and queues the scan of every service in a copy of the workspace (`<WORKSPACE_TMP>/dso-sast-workspace`, on a Windows agent `<WORKSPACE_TMP>\dso-sast`), so its compile never touches the files the other branches read, then waits for the results and the reports.
    - **SonarQube:** In a parallel run it starts a service once the unit tests of every service in the same source folder have written their coverage. If code coverage was not yet calculated during Unit tests, SonarQube triggers coverage collection (`checkCoverage()`) automatically before executing the scanner, ingests test & coverage reports, and renders SonarQube badges.
 3. **Stage 3: Results:** In a parallel run a failing branch turns its block red while the other branches finish, and the console and the report show how long the four stages would take one after another and how long they took at the same time.
-   - The full and extended pipelines run the regression, smoke and performance tests and DAST in the same way: one after another by default, and at the same time in *Dynamic analysis (in parallel)* with `RUN_IN_PARALLEL` or `dynamicAnalysis.parallel: true`.
+   - The full and extended pipelines run the regression, smoke and performance tests and DAST in the same way: as four blocks of the Jenkins stage *Dynamic analysis*: one after another by default, and at the same time with `RUN_SECURITY_STEPS_IN_PARALLEL` or `dynamicAnalysis.parallel: true`.
 4. **Stage 4: Static Security PR Decoration & Final Report:**
    - Posts inline SAST and SonarQube vulnerability comments with suggested remediation directly on the exact file and line of the Golden Pull Request (resolved relative to each repository root).
    - Generates the final HTML report containing the **Unit Tests** card (listed per module/repository + all-modules summary), **Code Coverage** card (listed per module/repository + summary), **SAST** report links, **SonarQube** dashboard link & badges, and **Nexus IQ GoldenFix** card with Golden Fix link, Golden Pull Request link, and SAST inline comments list.
@@ -345,7 +346,7 @@ If your deployment does not require publishing binaries to Nexus, toggle deliver
 1. **Monitor:** copies `pipeline-config.yaml`, `release-gate.json`, `build.tag` and `nexus-delivery.json` of the last successful build of the security pipeline.
 2. **Download artifacts from Nexus Repo:** the snapshot that the security pipeline delivered.
 3. **Lower test region deployment** (RD).
-4. **Tests and DAST:** the regression, smoke and performance tests and DAST against the lower test region, one after another by default; at the same time, in the stage *Dynamic analysis (in parallel)*, with the build parameter `RUN_IN_PARALLEL` or `dynamicAnalysis.parallel: true`.
+4. **Tests and DAST:** the regression, smoke and performance tests and DAST against the lower test region, as four blocks of the Jenkins stage *Dynamic analysis*, one after another by default; at the same time with the build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` or `dynamicAnalysis.parallel: true`.
 5. **Nexus release of the safe artifact** (stage 12), only while the release gate is open.
 6. **Higher test environment deployment** (QC, stage 13), only when the build parameter `DEPLOY_HIGHER_ENV` is ticked and the release gate is open: every stage of the security pipeline and of the extended pipeline is green, and no scanner count is above the policy.
 
@@ -681,16 +682,16 @@ Since 2026-12-09 every pipeline runs its stages one after another by default. Be
 | Order | Where | What it does |
 |---|---|---|
 | 1 | The Jenkins environment variable `DSO_STATIC_ANALYSIS_PARALLEL` or `DSO_DYNAMIC_ANALYSIS_PARALLEL` | `true` runs the group at the same time, `false` one after another, whatever the build and the settings say |
-| 2 | The build parameter `RUN_IN_PARALLEL` of the full, security and extended pipelines | Ticked, both groups of that build run at the same time. Not ticked, the default, the settings are read |
+| 2 | The build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` of the full, security and extended pipelines | Ticked, both groups of that build run at the same time. Not ticked, the default, the settings are read |
 | 3 | `staticAnalysis.parallel` and `dynamicAnalysis.parallel` of a service in `devsecops_config.yaml`, or of the library defaults | `true` runs the group at the same time, unless another service of the run sets `false` |
 | 4 | Nothing set | One after another |
 
 - A `devsecops_config.yaml` that holds `staticAnalysis.parallel: true` or `dynamicAnalysis.parallel: true` from before keeps its parallel run. A file without the keys now runs one after another; `false` equals the default and the console says that the key can be removed.
-- `RUN_IN_PARALLEL` appears on the page *Build with Parameters* from the second build of a job after the update, as Jenkins reads the parameters of a job from its last build. A security pipeline that starts the extended pipeline hands the ticked parameter on.
-- The first `[STATIC]` and `[DYNAMIC]` line of a run names what decided, for example `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time` or `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (the build parameter RUN_IN_PARALLEL is ticked)`.
+- `RUN_SECURITY_STEPS_IN_PARALLEL` appears on the page *Build with Parameters* from the second build of a job after the update, as Jenkins reads the parameters of a job from its last build. A security pipeline that starts the extended pipeline hands the ticked parameter on. The parameter was named `RUN_IN_PARALLEL` until 2026-12-15: a build that still receives the former name ticked runs in parallel as before and the console names the new parameter, and from the second build of a job after the update a job or a script that starts it passes `RUN_SECURITY_STEPS_IN_PARALLEL`.
+- The first `[STATIC]` and `[DYNAMIC]` line of a run names what decided, for example `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_SECURITY_STEPS_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time` or `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (the build parameter RUN_SECURITY_STEPS_IN_PARALLEL is ticked)`.
 
 ### What Jenkins and the Report Show in a Parallel Run:
-- The Jenkins stage *Static analysis (in parallel)* holds four blocks, *Unit tests*, *Dependencies scan (Nexus IQ)*, *SAST - Static Application Security Tests - HCL AppScan* and *SCA (SonarQube)*, and *Dynamic analysis (in parallel)* holds the three tests and DAST. Each block has its own state, time and log, so it is visible what is running, what has ended and what failed. The four stages of the same names of the order one after another are shown as skipped in such a run, and in a run one after another the stage of the group is the skipped one.
+- The Jenkins stage *Static analysis* holds four blocks, *Unit tests*, *Dependencies scan (Nexus IQ)*, *SAST - Static Application Security Tests - HCL AppScan* and *SCA (SonarQube)*, and *Dynamic analysis* holds the three tests and DAST. Each block has its own state, time and log, so it is visible what is running, what has ended and what failed. Since 2026-12-15 a pipeline lists the checks of a group once and runs that one list one after another or as parallel branches (*Unit tests*, *Nexus IQ*, *AppScan* and *SonarQube*; *Regression tests*, *Smoke tests*, *Performance tests* and *DAST*), so Jenkins shows every check once in both orders and no stage as skipped because of the order.
 - The panel *Pipeline Stages* of the report opens a group that ran at the same time with a *Parallel block* line that names its stages, the time together and the time one after another; a dashed *AT THE SAME TIME* link joins the stages where a run one after another has an arrow; each stage says with which stages it ran in parallel; and the header of the report names the groups. A run one after another shows none of these.
 
 ### Credentials From OIS First:
@@ -728,3 +729,42 @@ platform:                                  # in resources/com/bbh/devsecops/defa
         username: "svc_nexusiq"            # the user name for the tool [default: the name of the account]
       influx-token: false                  # read from Jenkins only
 ```
+
+---
+
+## 20. Every Check Once in Jenkins (2026-12-15)
+
+### What Jenkins Shows:
+Until 2026-12-15 a build showed the unit tests, Nexus IQ, SAST and SonarQube twice: four stages for the order one after another and the stage *Static analysis (in parallel)* for the parallel run, one of the two skipped. The regression, smoke and performance tests and DAST were shown twice in the same way. A pipeline now holds one list of the checks of a group and runs that list one after another or in parallel, so Jenkins shows every check once.
+
+| Stage in Jenkins | Blocks inside it, in both orders | Names of the branches in a parallel run |
+|---|---|---|
+| *Static analysis* (full and security pipelines) | *Unit tests*, *Dependencies scan (Nexus IQ)*, *SAST - Static Application Security Tests - HCL AppScan*, *SCA (SonarQube)* | *Unit tests*, *Nexus IQ*, *AppScan*, *SonarQube* |
+| *Dynamic analysis* (full and extended pipelines) | *Regression tests (>60% user stories coverage)*, *Smoke tests*, *Performance tests*, *DAST - Dynamic Application Security Tests - HCL AppScan* | *Regression tests*, *Smoke tests*, *Performance tests*, *DAST* |
+
+- Each block has its own state, time and log, as a stage had before. No stage is shown as skipped because of the order.
+- The names of the stages in the report, in the pull request comments and in the metrics are unchanged, and so is the *Parallel block* of the report in a parallel run ([chapter 19](#19-one-after-another-by-default-credentials-from-ois-first-2026-12-09)).
+
+### The Build Parameter RUN_SECURITY_STEPS_IN_PARALLEL:
+- The build parameter of the full, security and extended pipelines that asks for the parallel run is named `RUN_SECURITY_STEPS_IN_PARALLEL`. It is not ticked by default: the checks run one after another unless a setting asks otherwise. Ticked, both groups of that build run at the same time.
+- It was named `RUN_IN_PARALLEL` from 2026-12-09 to 2026-12-15. A build that still receives the former name ticked runs in parallel, and the console says: `the build parameter RUN_IN_PARALLEL is the former name of RUN_SECURITY_STEPS_IN_PARALLEL - it still works, name the new one in the jobs and scripts that start this pipeline`.
+- Jenkins hands a parameter to a build only while the job declares it. The first build of a job after the update still knows the former name; from the second build on the page *Build with Parameters* shows the new one. A job or a script that starts a pipeline with `RUN_IN_PARALLEL=true` has to name `RUN_SECURITY_STEPS_IN_PARALLEL` from then on. The security pipeline hands the tick to the extended job under both names, so the two jobs need not be updated at the same moment.
+- `staticAnalysis.parallel` and `dynamicAnalysis.parallel` of `devsecops_config.yaml`, the environment variables `DSO_STATIC_ANALYSIS_PARALLEL` and `DSO_DYNAMIC_ANALYSIS_PARALLEL` and the order in which they decide are unchanged.
+
+### In a Pipeline of Your Own Design:
+`devSecOpsSteps.staticAnalysis(devSecOpsApi)` and `devSecOpsSteps.dynamicAnalysis(devSecOpsApi)`, each called in one stage of the Jenkinsfile, show the same blocks. To offer the tick on the page *Build with Parameters*, declare the parameter; the two steps read it. `examples/CustomPipelineWithoutPortal/Jenkinsfile` does so:
+
+```groovy
+parameters {
+    booleanParam(name: 'RUN_SECURITY_STEPS_IN_PARALLEL', defaultValue: false, description: 'Run security and quality checks in parallel')
+}
+
+stage('Static analysis') {
+    steps { script { devSecOpsSteps.staticAnalysis(devSecOpsApi) } }
+}
+```
+
+A Jenkinsfile that calls `devSecOpsSteps.unitTests`, `dependenciesScan`, `sast` and `sonarQube` in stages of its own keeps its stages as they are: the library opens no further stage inside them.
+
+### Image Labels of an OpenShift Build:
+A correction from the `developer` branch of BBH. The labels `com.bbh.app.name`, `com.bbh.app.version` and `com.bbh.image.build` are now also written to the `Dockerfile` of the build context (`buildContext` of `deployment.openshift.rd`), the file the image is built from. Before, they were appended only to the file of `dockerFilePath`, after it had been copied to the build context, so an image whose Dockerfile lies in another folder than its build context was built without them. Nothing has to be set. The console names the file: `[OPENSHIFT] <service>: the image labels are written to <build context>/Dockerfile, the Dockerfile the image is built from`.

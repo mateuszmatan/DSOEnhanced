@@ -57,15 +57,15 @@ List<List> switchCases = [
         ['parameter that is not a boolean falls back to the services', [gui: [:]], null, false, 'yes']
 ]
 List switchWrong = switchCases.findAll { List c -> harness.run { utils().parallelStaticAnalysis(c[1] as Map, c[2], c.size() > 4 ? c[4] : null) } != c[3] }.collect { it[0] }
-check('BuildUtils.parallelStaticAnalysis: the run is one after another by default, DSO_STATIC_ANALYSIS_PARALLEL decides when it is true or false, then the ticked build parameter RUN_IN_PARALLEL, then staticAnalysis.parallel true of a service unless another service sets false, a value that is not a boolean falls back to the default false, and a run without services is off',
+check('BuildUtils.parallelStaticAnalysis: the run is one after another by default, DSO_STATIC_ANALYSIS_PARALLEL decides when it is true or false, then the ticked build parameter RUN_SECURITY_STEPS_IN_PARALLEL, then staticAnalysis.parallel true of a service unless another service sets false, a value that is not a boolean falls back to the default false, and a run without services is off',
         switchWrong.isEmpty(), switchWrong)
 
 Closure decide = { Map services, Map defaults, def forced, def requested = null -> harness.run { utils().parallelSwitch(services, defaults, 'staticAnalysis', forced, 'DSO_STATIC_ANALYSIS_PARALLEL', requested) } as Map }
 Map wrongValues = decide([gui: [staticAnalysis: [parallel: 'sometimes']], api: [staticAnalysis: true], web: off], [:], 'maybe', 'yes')
 check('BuildUtils.parallelSwitch: a wrong variable, a wrong build parameter and wrong service values are each named in a warning with the default used, and a service that sets the default is told it can remove the key',
         wrongValues.enabled == false && wrongValues.source == 'default'
-                && wrongValues.warnings == ["DSO_STATIC_ANALYSIS_PARALLEL='maybe' is neither true nor false - it is ignored and the build parameter RUN_IN_PARALLEL and staticAnalysis.parallel of the services decide, by default false",
-                                           "the build parameter RUN_IN_PARALLEL='yes' is neither true nor false - it is ignored and staticAnalysis.parallel of the services decides, by default false",
+                && wrongValues.warnings == ["DSO_STATIC_ANALYSIS_PARALLEL='maybe' is neither true nor false - it is ignored and the build parameter RUN_SECURITY_STEPS_IN_PARALLEL and staticAnalysis.parallel of the services decide, by default false",
+                                           "the build parameter RUN_SECURITY_STEPS_IN_PARALLEL='yes' is neither true nor false - it is ignored and staticAnalysis.parallel of the services decides, by default false",
                                            "gui: staticAnalysis.parallel: 'sometimes' is neither true nor false - the default false is used",
                                            "api: staticAnalysis must be a map with the key parallel, not 'true' - the default staticAnalysis.parallel: false is used"]
                 && wrongValues.notes == ['web: staticAnalysis.parallel: false equals the default - the key can be removed'],
@@ -93,9 +93,36 @@ check('BuildUtils.parallelSwitch: true in the defaults is named as the source, t
                 && envOffTicked.enabled == false && envOffTicked.source == 'DSO_STATIC_ANALYSIS_PARALLEL' && envOffTicked.notes == []
                 && envOffSame.enabled == false && envOffSame.source == 'DSO_STATIC_ANALYSIS_PARALLEL'
                 && envOffSame.notes == ['DSO_STATIC_ANALYSIS_PARALLEL=false equals the default staticAnalysis.parallel: false - the variable can be removed']
-                && ticked.enabled == true && ticked.source == 'RUN_IN_PARALLEL' && ticked.warnings == []
+                && ticked.enabled == true && ticked.source == 'RUN_SECURITY_STEPS_IN_PARALLEL' && ticked.warnings == [] && ticked.notes == []
                 && unticked.enabled == false && unticked.source == 'default' && unticked.notes == [] && unticked.warnings == [],
         [inherited, optedIn, optedOut, vetoed, sharedOff, envOn, envOff, envOffSame, envOffTicked, ticked, unticked])
+
+Closure requestOf = { def current, def former -> harness.run { utils().parallelRequest(current, former) } as Map }
+Closure decideAs = { Map request -> harness.run { utils().parallelSwitch([gui: [:]], [:], 'staticAnalysis', null, 'DSO_STATIC_ANALYSIS_PARALLEL', request.value, request.name as String) } as Map }
+Map formerTicked = decideAs(requestOf(false, true))
+Map formerOnly = decideAs(requestOf(null, 'true'))
+Map bothTicked = decideAs(requestOf(true, true))
+Map newOnly = decideAs(requestOf(true, false))
+Map noneTicked = decideAs(requestOf(false, false))
+Map formerWrong = decideAs(requestOf(null, 'yes'))
+String formerNote = 'the build parameter RUN_IN_PARALLEL is the former name of RUN_SECURITY_STEPS_IN_PARALLEL - it still works, name the new one in the jobs and scripts that start this pipeline'
+check('BuildUtils.parallelRequest: the build parameter is RUN_SECURITY_STEPS_IN_PARALLEL; a job or a script that still ticks the former RUN_IN_PARALLEL gets the same run and a note that names the new parameter, ' +
+        'with both names the new one is the source, and a former name that is not ticked changes nothing',
+        harness.run { utils().parallelParameter() } == 'RUN_SECURITY_STEPS_IN_PARALLEL' && harness.run { utils().formerParallelParameter() } == 'RUN_IN_PARALLEL'
+                && formerTicked.enabled == true && formerTicked.source == 'RUN_IN_PARALLEL' && formerTicked.notes == [formerNote] && formerTicked.warnings == []
+                && formerOnly.enabled == true && formerOnly.source == 'RUN_IN_PARALLEL' && formerOnly.notes == [formerNote]
+                && bothTicked.enabled == true && bothTicked.source == 'RUN_SECURITY_STEPS_IN_PARALLEL' && bothTicked.notes == []
+                && newOnly.enabled == true && newOnly.source == 'RUN_SECURITY_STEPS_IN_PARALLEL' && newOnly.notes == []
+                && noneTicked.enabled == false && noneTicked.source == 'default' && noneTicked.notes == [] && noneTicked.warnings == []
+                && formerWrong.enabled == false && formerWrong.source == 'default' && formerWrong.warnings == [],
+        [formerTicked, formerOnly, bothTicked, newOnly, noneTicked, formerWrong])
+
+Closure contextOf = { String dockerfile, String context -> harness.run { utils().contextDockerfile(dockerfile, context) } as String }
+check('BuildUtils.contextDockerfile: the Dockerfile of the build context is named when it is another file than the Dockerfile of the service, and left out when both are the same file, also with ./, a closing slash or backslashes in the path',
+        contextOf('openshift/Dockerfile', 'target/docker') == 'target/docker/Dockerfile' && contextOf('./openshift/Dockerfile', './target/docker/') == 'target/docker/Dockerfile'
+                && contextOf('Dockerfile', '.') == '' && contextOf('./Dockerfile', '.') == '' && contextOf('docker/Dockerfile', 'docker/') == ''
+                && contextOf('docker\\Dockerfile', 'docker') == '' && contextOf('api/Dockerfile', '.') == 'Dockerfile' && contextOf('Dockerfile', '') == '' && contextOf('Dockerfile', null) == '',
+        [contextOf('openshift/Dockerfile', 'target/docker'), contextOf('Dockerfile', '.'), contextOf('docker\\Dockerfile', 'docker'), contextOf('api/Dockerfile', '.')])
 
 Map timeText = harness.run {
     [zero: utils().formatDuration(0L), seconds: utils().formatDuration(42999L), minutes: utils().formatDuration(185000L), hours: utils().formatDuration(7380000L),

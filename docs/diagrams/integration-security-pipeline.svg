@@ -30,7 +30,7 @@
 <path d="M 192.0 308.0 L 213.0 308.0" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="383" y="240" width="696" height="122" rx="10" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
 <text x="393" y="255" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#334155">Static analysis</text>
-<text x="1069" y="255" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#475569">by default one after another; RUN_IN_PARALLEL: at the same time</text>
+<text x="1069" y="255" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#475569">one stage in Jenkins, by default one after another; RUN_SECURITY_STEPS_IN_PARALLEL: at the same time</text>
 <rect x="392" y="264" width="150" height="88" rx="8" fill="#0a2540" stroke="#0a2540" stroke-width="1.6"/>
 <text x="467.0" y="287.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="8.6" font-weight="700" letter-spacing="0.6" fill="#7dd3fc">REQUIRED BY THE GATE</text>
 <text x="467.0" y="301.75" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.2" font-weight="600" fill="#ffffff">Unit tests and</text>

@@ -204,14 +204,43 @@ class BuildUtils implements Serializable {
     }
 
     @NonCPS
+    static String contextDockerfile(String dockerfilePath, String buildSourcePath) {
+        String context = plainPath(buildSourcePath)
+        if (!context) return ''
+        String inContext = context == '.' ? 'Dockerfile' : "${context}/Dockerfile".toString()
+        return inContext == plainPath(dockerfilePath) ? '' : inContext
+    }
+
+    @NonCPS
+    private static String plainPath(String path) {
+        String text = ((path ?: '') as String).trim().replace('\\', '/')
+        while (text.startsWith('./')) text = text.substring(2)
+        while (text.length() > 1 && text.endsWith('/')) text = text.substring(0, text.length() - 1)
+        return text
+    }
+
+    @NonCPS
     static String parallelParameter() {
+        return 'RUN_SECURITY_STEPS_IN_PARALLEL'
+    }
+
+    @NonCPS
+    static String formerParallelParameter() {
         return 'RUN_IN_PARALLEL'
     }
 
     @NonCPS
-    static Map parallelSwitch(Map projectsAllCfg, Map cfgDefaults, String block, def forced, String envName, def requested = null) {
+    static Map parallelRequest(def current, def former) {
+        if (strictBoolean(current) != true && strictBoolean(former) == true) {
+            return [name: formerParallelParameter(), value: former]
+        }
+        return [name: parallelParameter(), value: current]
+    }
+
+    @NonCPS
+    static Map parallelSwitch(Map projectsAllCfg, Map cfgDefaults, String block, def forced, String envName, def requested = null, String asked = '') {
         String key = "${block}.parallel".toString()
-        String parameter = parallelParameter()
+        String parameter = asked ?: parallelParameter()
         Map result = [enabled: false, key: key, warnings: [], notes: [], optedIn: [], optedOut: [], source: 'default']
         if (!projectsAllCfg) return result
         String wanted = ((forced ?: '') as String).trim()
@@ -264,6 +293,9 @@ class BuildUtils implements Serializable {
         if (ticked == true) {
             result.enabled = true
             result.source = parameter
+            if (parameter == formerParallelParameter()) {
+                result.notes << "the build parameter ${parameter} is the former name of ${parallelParameter()} - it still works, name the new one in the jobs and scripts that start this pipeline".toString()
+            }
             return result
         }
         (result.warnings as List).addAll(wrong)

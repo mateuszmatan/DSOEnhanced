@@ -695,6 +695,10 @@ sh echo >> openshift/Dockerfile
 sh echo LABEL com.bbh.app.name=certscanner-api >> openshift/Dockerfile
 sh echo LABEL com.bbh.app.version=342 >> openshift/Dockerfile
 sh echo LABEL com.bbh.image.build=342-<stamp> >> openshift/Dockerfile
+sh [OpenShift: image labels in the Dockerfile of the build context] echo >> 'target/docker/Dockerfile'
+echo 'LABEL com.bbh.app.name=certscanner-api' >> 'target/docker/Dockerfile'
+echo 'LABEL com.bbh.app.version=342' >> 'target/docker/Dockerfile'
+echo 'LABEL com.bbh.image.build=342-<stamp>' >> 'target/docker/Dockerfile'
 writeYaml pipeline-config.yaml
 sh set +x; skopeo copy -q --src-cert-dir /etc/pki/openshift --src-creds openshift:$(oc whoami -t) --authfile /home/jenkins/.docker/nexus-auth.json docker://image-registry.openshift-image-registry.svc:5000/ta-certscanner-build/certscanner-api@sha256:5f1c0ffee2d4a6b8c0e1f3a5b7d9e0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2f4 docker://docker-qc.tools.bbh.com/ta/certscanner-api:342-<stamp>
 sh set +x; skopeo copy -q --src-cert-dir /etc/pki/openshift --src-creds openshift:$(oc whoami -t) --authfile /home/jenkins/.docker/nexus-auth.json docker://image-registry.openshift-image-registry.svc:5000/ta-certscanner-build/certscanner-api@sha256:5f1c0ffee2d4a6b8c0e1f3a5b7d9e0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2f4 docker://docker-qc.tools.bbh.com/ta/certscanner-api:342
@@ -957,6 +961,7 @@ The parameter 'artifactName'        = certscanner-api.jar
 Project ta-certscanner in cluster ocp
 Applying BuildConfig certscanner-api
 Applied: [list/applied]
+[OPENSHIFT] certscanner-api: the image labels are written to target/docker/Dockerfile, the Dockerfile the image is built from
 OpenShift build phase: Complete
 Build output ImageStream: image-registry.openshift-image-registry.svc:5000/ta-certscanner-build/certscanner-api:latest = image-registry.openshift-image-registry.svc:5000/ta-certscanner-build/certscanner-api@sha256:5f1c0ffee2d4a6b8c0e1f3a5b7d9e0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0e2f4
 

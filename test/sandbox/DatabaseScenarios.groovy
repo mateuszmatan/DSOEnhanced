@@ -40,8 +40,8 @@ String BUILD = 'Build artifact'
 String NIQ = 'Dependencies scan (Nexus IQ)'
 String SAST = 'SAST - Static Application Security Tests - HCL AppScan'
 String SONAR = 'SCA (SonarQube)'
-String STATIC = 'Static analysis (in parallel)'
-String DYNAMIC = 'Dynamic analysis (in parallel)'
+String STATIC = 'Static analysis'
+String DYNAMIC = 'Dynamic analysis'
 String SNAPSHOT = 'Nexus delivery (Static analysis passed)'
 String PULL = 'Download artifacts from Nexus Repo'
 String RD = 'Lower test region deployment'
@@ -51,9 +51,11 @@ String PERFORMANCE = 'Performance tests'
 String DAST = 'DAST - Dynamic Application Security Tests - HCL AppScan'
 String RELEASE = 'Nexus delivery - Safe Artifact - 0 known Security Vulnerabilities'
 String QC = 'Higher test environment deployment'
-List<String> securityStages = [MONITOR, BUILD, UNIT, NIQ, SAST, SONAR, SNAPSHOT]
-List<String> extendedStages = [MONITOR, PULL, RD, REGRESSION, SMOKE, PERFORMANCE, DAST, RELEASE, QC]
-List<String> fullStages = [MONITOR, BUILD, UNIT, NIQ, SAST, SONAR, SNAPSHOT, RD, REGRESSION, SMOKE, PERFORMANCE, DAST, RELEASE, QC]
+List<String> securityStages = [MONITOR, BUILD, STATIC, SNAPSHOT]
+List<String> extendedStages = [MONITOR, PULL, RD, DYNAMIC, RELEASE, QC]
+List<String> fullStages = [MONITOR, BUILD, STATIC, SNAPSHOT, RD, DYNAMIC, RELEASE, QC]
+List<String> staticChecks = [UNIT, NIQ, SAST, SONAR]
+List<String> testStages = [REGRESSION, SMOKE, PERFORMANCE, DAST]
 
 int failures = 0
 Closure check = { String name, boolean ok, Object detail ->
@@ -165,14 +167,19 @@ Closure basics = { Map spec, Map r ->
     String name = spec.name as String
     check("${name}: the pipeline var runs to the end under the sandbox", !r.crash, r.crash)
     List failed = var.stageFailures
-    check("${name}: ${spec.failedStage ? "only ${spec.failedStage} fails" : 'no stage threw'} and no post block failed",
-            (spec.failedStage ? failed.size() == 1 && (failed[0] as String).startsWith(spec.failedStage as String) : failed.isEmpty()) && var.postFailures.isEmpty(),
-            (failed + var.postFailures + ['--- last log lines ---'] + j.log.takeRight(8)).join('\n      '))
+    String where = spec.failedCheck ? "only ${spec.failedStage} fails, in its block ${spec.failedCheck}," : (spec.failedStage ? "only ${spec.failedStage} fails" : 'no stage threw')
+    check("${name}: ${where} and no post block failed",
+            (spec.failedStage ? failed.size() == 1 && (failed[0] as String).startsWith(spec.failedStage as String) : failed.isEmpty()) && var.postFailures.isEmpty()
+                    && (!spec.failedCheck || (j.nestedResults[spec.failedCheck as String] == 'FAILURE' && j.nestedStages.last() == spec.failedCheck)),
+            (failed + var.postFailures + [j.nestedResults.toString(), '--- last log lines ---'] + j.log.takeRight(8)).join('\n      '))
     check("${name}: no sandbox rejection anywhere in the build log", !j.log.any { it.contains('not permitted') || it.contains('RejectedAccess') },
             j.log.findAll { it.contains('not permitted') || it.contains('RejectedAccess') })
     if (spec.executed != null) {
         check("${name}: the stages run and skipped as the declarative pipeline defines them", var.executedStages == spec.executed && var.skippedStages == spec.skipped,
                 "executed ${var.executedStages}, skipped ${var.skippedStages}")
+        List<String> shown = ((spec.executed as List).contains(STATIC) ? staticChecks : []) + ((spec.executed as List).contains(DYNAMIC) ? testStages : [])
+        check("${name}: Jenkins shows every check of ${STATIC} and of ${DYNAMIC} once, as a block of its own inside its stage",
+                (r.j as FakeScript).nestedStages == shown && (r.j as FakeScript).openStages.isEmpty(), [nested: (r.j as FakeScript).nestedStages, expected: shown])
     }
     if (spec.result) check("${name}: build result ${spec.result}", j.currentBuild.currentResult == spec.result, j.currentBuild.currentResult)
 
@@ -287,7 +294,7 @@ Closure dbCard = { Map r ->
 
 Map d3Alone = null
 List<Map> goldenSpecs = [
-        security + [name: 'D1 security, PL/SQL only, green', layout: 'a', executed: securityStages, skipped: [STATIC], result: 'SUCCESS',
+        security + [name: 'D1 security, PL/SQL only, green', layout: 'a', executed: securityStages, skipped: [], result: 'SUCCESS',
                     golden: 'security-plsql-only-green', configure: dropTargets(['test', 'rd', 'qc']), checks: { Map r ->
             Map results = stageResults(r.j as FakeScript)
             check('D1: the stage results of 10.15 for the security stages, and coverage is not required',
@@ -302,7 +309,7 @@ List<Map> goldenSpecs = [
             check('D1: the Database changes card has one package row, with the review SQL and utPLSQL not run, and no deployments table',
                     card.count('<tr><td') == 1 && card.contains('>review SQL</a>') && card.contains('>not run<') && !card.contains('<th>Database</th>'), card)
         }],
-        full + [name: 'D2 full, PL/SQL only, Liquibase 5.0.4, green', layout: 'a', executed: fullStages, skipped: [STATIC, DYNAMIC], result: 'SUCCESS',
+        full + [name: 'D2 full, PL/SQL only, Liquibase 5.0.4, green', layout: 'a', executed: fullStages, skipped: [], result: 'SUCCESS',
                 golden: 'full-plsql-only-green', demo: 'database-plsql-green', defaults: { Map d -> (d.tools as Map).liquibase = [home: '/opt/liquibase/5.0.4'] },
                 configure: { Map p -> (p['orders-db'] as Map).influx = [enabled: true, project: 'orders', env: 'dev', credentialsId: 'orders-influx-token',
                                                                         url: 'https://influx.bbh.com/api/v2/write?org=DevSecOps&bucket=devsecops&precision=s'] }, checks: { Map r ->
@@ -324,7 +331,7 @@ List<Map> goldenSpecs = [
             check('D2: the release publishes the zip of the snapshot under the version of the build',
                     callsOf(r).count { it.contains("'-Dversion=341-") && !it.contains('SNAPSHOT') && it.contains("'-Dfile=/ws/.dso-db/orders-db/orders-db-341-") } == 1, null)
         }],
-        full + [name: 'D3 full, Gradle module and Node.js, green', layout: 'b', executed: fullStages, skipped: [STATIC, DYNAMIC], result: 'SUCCESS',
+        full + [name: 'D3 full, Gradle module and Node.js, green', layout: 'b', executed: fullStages, skipped: [], result: 'SUCCESS',
                 golden: 'full-gradle-module-green', prepare: { FakeScript j -> j.files['/opt/liquibase/4.33.0/internal/lib/ojdbc8.jar'] = 'jar' }, checks: { Map r ->
             List<String> late = []
             List<String> block = []
@@ -359,7 +366,7 @@ List<Map> goldenSpecs = [
                     has(r, '[DB] orders-db: Liquibase 4.33 uses its bundled Oracle driver /opt/liquibase/4.33.0/internal/lib/ojdbc8.jar before tools.oracleJdbc.path - remove that jar to use the configured driver (chapter 14.2, trimmed install)')
                             && has(r, '[DB] orders-db: Liquibase 4.33.0, licence Apache-2.0 (core; bundle includes third-party and commercial components), JDK /usr/lib/jvm/java-17-openjdk'), null)
         }],
-        security + [name: 'D4 security, Maven and Node.js in their own folders, green', layout: 'c', executed: securityStages, skipped: [STATIC],
+        security + [name: 'D4 security, Maven and Node.js in their own folders, green', layout: 'c', executed: securityStages, skipped: [],
                     result: 'SUCCESS', golden: 'security-maven-green', checks: { Map r ->
             List maven = (r.shells as List<Map>).findAll { (it.label as String).startsWith('Maven: ') && it.owner == 'orders-api' }
             String irx = ((r.j as FakeScript).calls as OwnedList).ownedBy('orders-api').find { it.startsWith('withEnv [APPSCAN_CMD_RUNTIME') && it.contains('APPSCAN_EXCLUDED_FOLDERS=') }
@@ -371,7 +378,7 @@ List<Map> goldenSpecs = [
                     has(planted, '[DB] orders-db: 1 liquibase*.properties file(s) were left out of the package: the pipeline passes every Liquibase setting itself, and a properties file may hold a password'),
                     logOf(planted).findAll { it.startsWith('[DB]') })
         }],
-        full + [name: 'D5 full, compile errors on RD', layout: 'a', executed: fullStages.take(7), skipped: [STATIC, DYNAMIC] + fullStages.drop(8), result: 'FAILURE',
+        full + [name: 'D5 full, compile errors on RD', layout: 'a', executed: fullStages.take(4), skipped: fullStages.drop(5), result: 'FAILURE',
                 failedStage: RD, golden: 'full-rd-compile-failure',
                 compile: [rd: [before: [oldView], updated: [oldView, 'PACKAGE BODY PKG_ORDERS 20261031101502'], invalid: ['PACKAGE BODY PKG_ORDERS', 'VIEW V_LEGACY_REPORT'],
                                errors: [pkgError, viewError]]], checks: { Map r ->
@@ -385,14 +392,14 @@ List<Map> goldenSpecs = [
                     card.contains("RD<div style='font-size:0.68rem;color:#64748b;'>the deployment left invalid objects: PACKAGE BODY PKG_ORDERS | PACKAGE BODY PKG_ORDERS line 12: PLS-00201: identifier &#39;ORDER_ITEMZ&#39;")
                             && card.contains('>1 invalid before</div>') && card.indexOf('>PASS</span>') < card.indexOf('>FAIL</span>') && card.count('>FAIL</span>') == 1, card)
         }],
-        security + [name: 'D6 security, static check findings', layout: 'a', executed: securityStages, skipped: [STATIC], result: 'UNSTABLE',
+        security + [name: 'D6 security, static check findings', layout: 'a', executed: securityStages, skipped: [], result: 'UNSTABLE',
                     golden: 'security-static-checks-orange', demo: 'database-static-checks-orange', files: staticTree, configure: dropTargets(['test', 'rd', 'qc']), checks: { Map r ->
             String found = (r.j as FakeScript).files['.dso-db/orders-db/static-checks.txt'] ?: ''
             check('D6: Build artifact is WARN with M-DB-26, and static-checks.txt holds S1, S2b, S3a and S3b of the formatted SQL and S4, and nothing for the UPDATE or the TOAD package',
                     stageOf(r, BUILD) == 'WARN' && logOf(r).any { it.contains('6 static check finding(s) in the SQL and PL/SQL sources (.dso-db/orders-db/static-checks.txt)') }
                             && found.readLines() == staticFindings && callsOf(r).contains('archiveArtifacts .dso-db/orders-db/static-checks.txt'), found)
         }],
-        extended + [name: 'D7 extended, the delivered package', layout: 'a', executed: extendedStages, skipped: [DYNAMIC], result: 'SUCCESS', golden: 'extended-green', checks: { Map r ->
+        extended + [name: 'D7 extended, the delivered package', layout: 'a', executed: extendedStages, skipped: [], result: 'SUCCESS', golden: 'extended-green', checks: { Map r ->
             List fetch = (r.shells as List<Map>).findAll { (it.label as String).startsWith('DB: fetch the delivered package ') && (it.script as String).contains("'dependency:") }
             String zip = ".dso-db/orders-db/orders-db-${delivered}-SNAPSHOT.zip"
             List<String> online = callsOf(r).findAll { it.startsWith('sh [DB: Liquibase') && it.contains('$DSO_STEP') }
@@ -422,7 +429,7 @@ List<Map> goldenSpecs = [
                             && has(r, '[DEP-SCAN] orders-db: SQL and PL/SQL have no dependency components - Nexus IQ is not required')
                             && (r.evaluations as List<Map>).collect { it.iqApplication } == ['CertValidityMonitoring-GUI'], (r.evaluations as List<Map>).collect { it.iqApplication })
         }],
-        full + [name: 'N1 full, a Liquibase service without a database block', layout: 'a', executed: fullStages.take(7), skipped: [STATIC, DYNAMIC] + fullStages.drop(8),
+        full + [name: 'N1 full, a Liquibase service without a database block', layout: 'a', executed: fullStages.take(4), skipped: fullStages.drop(5),
                 result: 'FAILURE', failedStage: RD, golden: 'full-liquibase-commands-rd-failure',
                 configure: { Map p -> noBlock(p); ((((p['orders-db'] as Map).tools as Map).sonar as Map)).liquibase = [sources: 'db'] }, checks: { Map r ->
             List<String> steps = callsOf(r).findAll { it.startsWith('sh [Liquibase') }.collect { it.substring(4, it.indexOf(']')) }
@@ -435,7 +442,7 @@ List<Map> goldenSpecs = [
         }]
 ]
 goldenSpecs.each { verify(it) }
-Map textKey = verify(full + [name: 'N1 full, a Liquibase service whose database key is a text', layout: 'a', executed: fullStages.take(7), skipped: [STATIC, DYNAMIC] + fullStages.drop(8),
+Map textKey = verify(full + [name: 'N1 full, a Liquibase service whose database key is a text', layout: 'a', executed: fullStages.take(4), skipped: fullStages.drop(5),
                              result: 'FAILURE', failedStage: RD, configure: { Map p -> noBlock(p); (p['orders-db'] as Map).database = 'ORDERS' }])
 check('N1: a database key that is not a map is ignored as on main: no database step, and RD fails as in N1',
         !logOf(textKey).any { it.startsWith('[DB]') } && errorOf(textKey) == '[error] [DOD] No UrbanCode Deploy applications are configured', errorOf(textKey))
@@ -460,7 +467,7 @@ focused('D14 a Liquibase home that is not on the agent', plsql + [failedStage: B
         '[DB] defaults.tools.liquibase.home is /opt/liquibase/4.30.0, which does not exist on agent linux-agent: install it there or correct the setting')
 focused('D14 no Liquibase CLI', plsql + [failedStage: BUILD, missingTool: 'liquibase', defaults: { Map d -> (d.tools as Map).liquibase = [:] }],
         '[DB] No Liquibase CLI on agent linux-agent: set tools.liquibase.home, or tools.liquibase.url with its sha256, in OneView under Admin, Library defaults, or put liquibase on the PATH of the agent')
-focused('D14 no utPLSQL-cli', security + [layout: 'a', failedStage: UNIT, missingTool: 'utplsql', defaults: { Map d -> (d.tools as Map).utplsql = [:] }],
+focused('D14 no utPLSQL-cli', security + [layout: 'a', failedStage: STATIC, failedCheck: UNIT, missingTool: 'utplsql', defaults: { Map d -> (d.tools as Map).utplsql = [:] }],
         '[DB] No utPLSQL-cli on agent linux-agent, and orders-db runs utPLSQL (database.test.utplsql.enabled): set tools.utplsql.home, or tools.utplsql.url with its sha256, or put utplsql on the PATH of the agent')
 String sha = 'a' * 64
 Closure downloads = { Map d ->
@@ -484,7 +491,7 @@ focused('D15 Liquibase 4.32.0', plsql + [failedStage: BUILD, prepare: { FakeScri
         '[DB] orders-db: Liquibase 4.32.0 is not supported: use Liquibase 4.33 or 5.0')
 focused('D15 Liquibase 4.34.0', plsql + [result: 'SUCCESS', prepare: { FakeScript j -> j.files['/opt/liquibase/4.34.0'] = '' }, defaults: { Map d -> (d.tools as Map).liquibase = [home: '/opt/liquibase/4.34.0'] }],
         '[DB] orders-db: Liquibase 4.34.0 has not been tested with the library (tested: 4.33.0 and 5.0.4)')
-focused('D16 Liquibase 5.0.4 without a driver', security + [layout: 'a', failedStage: UNIT, defaults: { Map d -> (d.tools as Map).liquibase = [home: '/opt/liquibase/5.0.4']; (d.tools as Map).oracleJdbc = [:] }],
+focused('D16 Liquibase 5.0.4 without a driver', security + [layout: 'a', failedStage: STATIC, failedCheck: UNIT, defaults: { Map d -> (d.tools as Map).liquibase = [home: '/opt/liquibase/5.0.4']; (d.tools as Map).oracleJdbc = [:] }],
         '[DB] orders-db test: Liquibase 5.0.4 has no Oracle driver: set tools.oracleJdbc.path, or tools.oracleJdbc.url with its sha256, in OneView under Admin, Library defaults')
 [E1: "Unexpected formatting in formatted changelog 'db/tables/002-create-order-items.sql' at line 3.",
  E2: 'Validation Failed: 1 changesets had duplicate identifiers db/tables/002-create-order-items.sql::002-create-order-items::orders-team',
@@ -506,11 +513,11 @@ focused('D19 a changeset without a rollback', plsql + [result: 'UNSTABLE', noRol
 focused('D20 a failing utPLSQL test', unit + [result: 'UNSTABLE', utFail: true, junit: [2, 1, 0]], 'utPLSQL: 1 of 2 tests failed (.dso-db/orders-db/utplsql-junit.xml)')
 focused('D20 utPLSQL cannot connect', unit + [result: 'UNSTABLE', utNoConnect: true],
         'utPLSQL could not run the tests (exit code 1): Could not establish connection to database. Reason: ORA-12541: Cannot connect. No listener at host dev-db.bbh.com port 1521. - check that utPLSQL is installed in the test database and that the user may run it')
-focused('D20 a password utPLSQL cannot take', unit + [failedStage: UNIT, badPassword: true],
+focused('D20 a password utPLSQL cannot take', unit + [failedStage: STATIC, failedCheck: UNIT, badPassword: true],
         '[DB] orders-db test: the user or the password of the Jenkins credentials orders-db-test cannot be passed to utPLSQL: it is empty, starts or ends with a blank, holds a character outside printable ASCII, or (utPLSQL) starts and ends with a double quote')
 focused('D20 utPLSQL ran no test', unit + [result: 'UNSTABLE', junit: [0, 0, 0]],
         'utPLSQL ran no test: check that the test packages keep their --%suite annotations (stripComments false) and that database.test.utplsql.paths names their schema')
-focused('D21 credentials that do not exist', unit + [failedStage: UNIT, missingCredentials: ['orders-db-test']],
+focused('D21 credentials that do not exist', unit + [failedStage: STATIC, failedCheck: UNIT, missingCredentials: ['orders-db-test']],
         "[DB] orders-db test: the Jenkins credentials orders-db-test (database.test.credentialsId) cannot be used: Could not find credentials entry with ID 'orders-db-test' - add Username with password credentials with this ID to the folder of the job")
 
 focused('D22 the RD database cannot be reached', onRd + [connectFails: 'rd'],
@@ -608,12 +615,12 @@ Map restShell = (reset.shells as List<Map>).find { it.label == 'DB: drop the cod
 check('D32: drop-all, then the drop of the code, types and synonyms that drop-all leaves, run before the update of the test database',
         dropped >= 0 && dropped < rest && rest < labels(reset).indexOf('DB: Liquibase update on test') && (restShell.script as String)?.contains("'execute-sql' '--delimiter=/' '--sql-file=/ws@tmp/dso-db/orders-db/test-reset.sql'")
                 && restShell.sql == new File(fixtures, 'test-reset-default.sql').text, [labels(reset), restShell.script])
-focused('D32 the code left by drop-all cannot be dropped', unit + [failedStage: UNIT, resetFails: true, configure: orders { Map db, Map svc -> (db.test as Map).reset = true }],
+focused('D32 the code left by drop-all cannot be dropped', unit + [failedStage: STATIC, failedCheck: UNIT, resetFails: true, configure: orders { Map db, Map svc -> (db.test as Map).reset = true }],
         '[DB] orders-db test: drop-all failed: the packages, procedures, functions, triggers, types and synonyms that it leaves could not be dropped: ORA-01031: insufficient privileges - the deploy user lacks a privilege: see the grants in chapter 14.8')
 Map timeouts = (reset.shells as List<Map>).findAll { it.label in ['DB: Liquibase update on test', 'DB: utPLSQL tests on the test database'] }.collectEntries { [(it.label): it.timeout] }
 check('D31: utPLSQL runs under a Jenkins timeout 5 minutes longer than its own -t=30, so that its own timeout, with its reports, comes first; the update keeps database.test.timeoutMinutes',
         timeouts == ['DB: Liquibase update on test': 30, 'DB: utPLSQL tests on the test database': 35], timeouts)
-focused('D31 utPLSQL does not end', unit + [failedStage: UNIT, timeoutAt: 'DB: utPLSQL tests on the test database'],
+focused('D31 utPLSQL does not end', unit + [failedStage: STATIC, failedCheck: UNIT, timeoutAt: 'DB: utPLSQL tests on the test database'],
         '[DB] orders-db test: DB: utPLSQL tests on the test database did not end within 35 minutes (the larger of database.test.timeoutMinutes and database.test.utplsql.timeoutMinutes, plus 5)')
 focused('D32 changesets of another branch in the test database', unit + [result: 'SUCCESS', unexpected: true],
         '[DB] orders-db test: 2 changesets in the test database are not in this changelog (another branch or job?) - set database.test.reset to true, or give each pipeline its own test schema')
@@ -637,7 +644,7 @@ List<String> sqlSummary = ['[DB] orders-db: buildTool sql - dso-changelog.xml ge
                            '[DB] orders-db: 11. test/ut_pkg_orders.pkb - create or replace package body, runs again when it changes, test database only',
                            '[DB] orders-db: 12. code/trg_orders_bi.trg - create or replace trigger, runs again when it changes']
 String sqlStep = 'DB: read the SQL and PL/SQL sources of orders-db for its changelog'
-Map sqlFull = verify(full + sqlOnly + [name: 'D33 full, SQL and PL/SQL files only, detected', executed: fullStages, skipped: [STATIC, DYNAMIC], result: 'SUCCESS',
+Map sqlFull = verify(full + sqlOnly + [name: 'D33 full, SQL and PL/SQL files only, detected', executed: fullStages, skipped: [], result: 'SUCCESS',
                                        golden: 'full-sql-only-green'])
 check('D33: the service without buildTool is detected as buildTool sql with database.searchPath db, the JDK auto setup and the changelog dso-changelog.xml',
         logOf(sqlFull).findAll { it.startsWith('[INIT]') && it.contains('orders-db') }.size() > 0, logOf(sqlFull).findAll { it.startsWith('[INIT]') })
@@ -651,7 +658,7 @@ check('D33: the changelog is generated once, before the files check, the package
                 && callsOf(sqlFull).any { it.contains("cp -R 'db/.' '.dso-db/orders-db/package/'") } && stageOf(sqlFull, BUILD) == 'PASS'
                 && !(sqlFull.j as FakeScript).files.containsKey('.dso-db/orders-db/static-checks.txt'),
         [labels(sqlFull).take(4), stageOf(sqlFull, BUILD)])
-Map sqlSecurity = verify(security + sqlOnly + [name: 'D33 security, SQL and PL/SQL files only, detected', executed: securityStages, skipped: [STATIC], result: 'SUCCESS'])
+Map sqlSecurity = verify(security + sqlOnly + [name: 'D33 security, SQL and PL/SQL files only, detected', executed: securityStages, skipped: [], result: 'SUCCESS'])
 check('D33: the security pipeline generates the same changelog once and delivers the snapshot',
         labels(sqlSecurity).count(sqlStep) == 1 && (sqlSecurity.j as FakeScript).files['db/dso-changelog.xml'] == sqlXml && stageOf(sqlSecurity, SNAPSHOT) == 'PASS',
         [labels(sqlSecurity).count(sqlStep), stageOf(sqlSecurity, SNAPSHOT)])

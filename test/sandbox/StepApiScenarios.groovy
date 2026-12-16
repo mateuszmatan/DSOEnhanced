@@ -319,8 +319,8 @@ check('failPipelineIfStepFail: a misspelt parameter name is not read as the swit
         [failureOf(typo)] + apiLines(typo))
 
 Closure groupLines = { Map r -> logOf(r).findAll { it.startsWith('[STATIC] ') || it.startsWith('[DYNAMIC] ') || it.startsWith('[PARALLEL] ') } }
-String staticDefault = '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel in the Library defaults of OneView runs them at the same time'
-String dynamicDefault = '[DYNAMIC] Regression, Smoke and Performance tests and DAST run one after another, the default - the build parameter RUN_IN_PARALLEL or dynamicAnalysis.parallel in the Library defaults of OneView runs them at the same time'
+String staticDefault = '[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_SECURITY_STEPS_IN_PARALLEL or staticAnalysis.parallel in the Library defaults of OneView runs them at the same time'
+String dynamicDefault = '[DYNAMIC] Regression, Smoke and Performance tests and DAST run one after another, the default - the build parameter RUN_SECURITY_STEPS_IN_PARALLEL or dynamicAnalysis.parallel in the Library defaults of OneView runs them at the same time'
 Map plainGreen = custom(mirrors.full as String, [name: 'green run without parallel'])
 Map askedInCall = custom(fullMirror(', parallel: true'), [name: 'parallel true in the call of staticAnalysis'])
 Map refusedByVariable = custom(fullMirror(', parallel: true'), [name: 'parallel true against the variable', env: [DSO_STATIC_ANALYSIS_PARALLEL: 'false']])
@@ -572,14 +572,14 @@ Closure extendedExampleRun = { Map spec ->
                                 jenkinsfileText: { Map jenkinsfile -> extendedExampleText.replace("'<key from OneView>'", "'${(jenkinsfile.pipelineKeys as List)[0]}'".toString()) }] + spec, context)
 }
 List<String> extendedExampleStages = ['Sources', 'Download from Nexus', 'Deploy to the lower test region', 'DAST, regression, smoke and performance tests', 'Deploy to the higher test region']
-Map extendedExample = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile', buildNumber: 561, params: [DEPLOY_HIGHER_ENV: true, RUN_IN_PARALLEL: true]])
-check('examples/CustomExtendedPipeline/Jenkinsfile runs as it is: the lower test region deployment, then, with RUN_IN_PARALLEL ticked, DAST, regression, smoke and performance tests ' +
+Map extendedExample = extendedExampleRun([name: 'examples/CustomExtendedPipeline/Jenkinsfile', buildNumber: 561, params: [DEPLOY_HIGHER_ENV: true, RUN_SECURITY_STEPS_IN_PARALLEL: true]])
+check('examples/CustomExtendedPipeline/Jenkinsfile runs as it is: the lower test region deployment, then, with RUN_SECURITY_STEPS_IN_PARALLEL ticked, DAST, regression, smoke and performance tests ' +
         'at the same time, then, with DEPLOY_HIGHER_ENV ticked and every stage of the security and the extended pipeline green, the higher test region deployment',
         !failureOf(extendedExample) && extendedExampleText.count("'<key from OneView>'") == 1
                 && (extendedExample.var as FakeCpsScript).executedStages == extendedExampleStages
                 && [RD, REGRESSION, SMOKE, PERFORMANCE, DAST, QC].every { resultOf(extendedExample, it) in ['PASS', 'NOT_REQUIRED'] }
-                && extendedExampleText.contains("booleanParam(name: 'RUN_IN_PARALLEL', defaultValue: false,")
-                && logOf(extendedExample).contains('[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (the build parameter RUN_IN_PARALLEL is ticked)')
+                && extendedExampleText.contains("booleanParam(name: 'RUN_SECURITY_STEPS_IN_PARALLEL', defaultValue: false,")
+                && logOf(extendedExample).contains('[DYNAMIC] Regression, Smoke and Performance tests and DAST run at the same time (the build parameter RUN_SECURITY_STEPS_IN_PARALLEL is ticked)')
                 && logOf(extendedExample).any { it.startsWith('[PARALLEL] Dynamic analysis') }
                 && gateFile(extendedExample).allowed == true && (extendedExample.j as FakeScript).currentBuild.currentResult == 'SUCCESS',
         [failureOf(extendedExample), (extendedExample.var as FakeCpsScript).executedStages, [RD, REGRESSION, SMOKE, PERFORMANCE, DAST, QC].collect { resultOf(extendedExample, it) }])

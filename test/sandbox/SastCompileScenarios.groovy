@@ -11,7 +11,7 @@ Closure utils = { -> harness.type('com.bbh.utils.BuildUtils') }
 
 String MONITOR = 'Monitor source changes (download sources)'
 String BUILD = 'Build artifact'
-String STATIC = 'Static analysis (in parallel)'
+String STATIC = 'Static analysis'
 String SAST = 'SAST - Static Application Security Tests - HCL AppScan'
 String UNIT = 'Unit tests'
 String NIQ = 'Dependencies scan (Nexus IQ)'
@@ -242,6 +242,7 @@ Closure pipeline = { Map spec ->
     r.log = j.log
     r.calls = j.calls
     r.executed = (r.var as FakeCpsScript).executedStages
+    r.sameTime = j.parallelGroups.contains(['Unit tests', 'Nexus IQ', 'AppScan', 'SonarQube'])
     r.failed = (r.var as FakeCpsScript).stageFailures
     r.sources = j.log.findAll { (it as String).startsWith('[SAST] ') && (it as String).contains(' - the scan has no compile step, the IRX is prepared from the sources') }
     r.node = j.log.findAll { String line = it as String; line.startsWith('[NODE] ') && !line.startsWith('[NODE] Using ') && !line.startsWith('[NODE] Verifying ') && !line.startsWith('[NODE] nodePath and ') }
@@ -350,7 +351,7 @@ int removedAt = parallelCalls.findIndexOf { it.startsWith('sh [Remove the SAST c
 int compileAt = parallelCalls.findLastIndexOf { it.startsWith('sh [Gradle: clean build bootJar]') }
 check('security pipeline on a Linux agent, the static analysis at the same time: the Android service compiles with Gradle in the SAST copy of the workspace, the IRX of the npm service is prepared from the sources there, and SAST passes',
         parallelRun.crash == '' && !(parallelRun.failed as List<String>).any { it.startsWith(SAST) || it.startsWith(STATIC) }
-                && (parallelRun.executed as List).contains(STATIC) && copyAt >= 0 && copyAt < compileAt && compileAt < removedAt
+                && (parallelRun.executed as List).contains(STATIC) && parallelRun.sameTime && copyAt >= 0 && copyAt < compileAt && compileAt < removedAt
                 && parallelRun.sources == [sourcesLine('backend-api', 'npm')] && (parallelRun.sastQueued as List).size() == 2
                 && !(parallelRun.errors as List<String>).any { it.contains('Build Tool is not specified') },
         summary(parallelRun) + [copyAt: copyAt, compileAt: compileAt, removedAt: removedAt])
