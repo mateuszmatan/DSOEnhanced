@@ -28,6 +28,7 @@
 - [19. A Pipeline of Your Own Design: devSecOpsStepApi](#19-a-pipeline-of-your-own-design-devsecopsstepapi)
 - [20. Corrections Made at BBH (2026-12-08)](#20-corrections-made-at-bbh-2026-12-08)
 - [21. One After Another by Default, Credentials From OIS First (2026-12-09)](#21-one-after-another-by-default-credentials-from-ois-first-2026-12-09)
+- [22. Every Check Once in Jenkins, One Way to Add Pipelines (2026-12-15)](#22-every-check-once-in-jenkins-one-way-to-add-pipelines-2026-12-15)
 
 ---
 
@@ -92,13 +93,15 @@ ITSS COE OneView (short: OneView) is the portal of the ITSS Center of Excellence
 
 A Product represents an overarching business application (e.g., *Payments Hub*, *Custody Reporting*).
 
+A product is added in **Self-service**, together with its services and pipelines. *Admin*, *Products*, **Add product** adds the product alone, for example an application of the QM Metric Tool or of Agile Assessment & Adoption that has no pipeline yet; its page then leads to Self-service for the services ([chapter 22](#22-every-check-once-in-jenkins-one-way-to-add-pipelines-2026-12-15)).
+
 ### Product Form Fields:
 - **Business Service:** Select the department from the dropdown (e.g., *Custody*, *Fund Services*).
 - **Product Code:** Unique identifier (2–50 uppercase characters, digits, `-` or `_`, starting with a letter, e.g., `PAYHUB`).
 - **Product Name:** Descriptive display name for the application.
 - **Owner Team:** Responsible delivery team name.
 - **Contact E-mail:** Group mailbox for communications and notifications.
-- **Jenkins Agents:** Comma-separated labels of Jenkins nodes assigned to run the pipelines (the first agent is the default).
+- **Jenkins Agents:** Comma-separated labels of Jenkins nodes assigned to run the pipelines (the first agent is the default). Self-service asks for them in its *Pipeline* step, for the pipelines that the request creates; **Edit pipeline settings** changes them for one pipeline.
 
 > [!NOTE]
 > **Credentials Architecture:** Neither a Product nor a Service holds an AppScan API key. SAST and DAST of every service sign in with the one API key of the functional HCL ASOC user, which the DevSecOps team keeps in the library defaults (`asoc.keyId` and the Jenkins Secret text credential named in `asoc.token`). A Service holds only its AppScan application ID.
@@ -109,16 +112,18 @@ A Product represents an overarching business application (e.g., *Payments Hub*, 
 
 A Service represents an independently deployable component (e.g., backend API, web frontend, microservice, or database migration package).
 
+Services and their pipelines are added in one place, the *Services* step of **Self-service**. *Admin*, *Products*, **Edit product** changes the settings of the services that a product has, moves them and removes them ([chapter 22](#22-every-check-once-in-jenkins-one-way-to-add-pipelines-2026-12-15)).
+
 ### Efficiency Features in the Portal Form:
 - **Import Config from YAML:**
-  - Import an existing `devsecops_config.yaml` or `config.yaml` file.
-  - The Portal parses the document and automatically populates all form sections.
+  - **Import devsecops_config.yaml**, next to **Add a service** in the *Services* step and at the top of the form of a new service, imports an existing `devsecops_config.yaml` or `config.yaml` file.
+  - The Portal parses the document and automatically populates all form sections. For a file with several services the *Services* step offers **All N services** or one of them, and opens the form of each imported service in turn.
 - **Copy Values from Existing Service:**
-  - Replicate settings from an already configured service within the same product with one click.
+  - **Copy values from**, at the top of the form of a new service, replicates the settings of an already configured service within the same product with one click.
   - Simply update the specific attributes (such as service name and repository URL).
 - **Smart "Add Service" Button:**
   - The button is disabled whenever any required field is invalid or missing.
-  - Displays a real-time counter of missing fields with one-click direct navigation to each unconfigured section.
+  - *Complete these fields first* names the missing fields, with one-click direct navigation to each of them.
 - **Library Defaults Presentation:**
   - Fields with a default in the Library defaults (Admin, Library defaults) are automatically pre-filled.
   - Helper hints display the source value (e.g., *Library default: mvn clean package*).
@@ -224,10 +229,10 @@ Static security analysis inspects application source code for security vulnerabi
 ### Key Capabilities:
 - **One after another by default, in parallel on request:**
   - By default the unit tests, Nexus IQ, SAST and SonarQube run one after another, and so do the regression, smoke and performance tests and DAST of the full and extended pipelines.
-  - A parallel run is asked for explicitly ([chapter 21](#21-one-after-another-by-default-credentials-from-ois-first-2026-12-09)). The four then run **in parallel** in the Jenkins stage *Static analysis (in parallel)*, each as a block of its own with its own state and log; SAST compiles and queues its scans in a copy of the workspace, and SonarQube starts once the unit tests have written the coverage. On a Windows agent the unit tests, Nexus IQ and SonarQube also take turns on the workspace, because a .NET build there locks the files Nexus IQ scans; `DSO_STATIC_ANALYSIS_PARALLEL=false` in the node properties of an agent keeps that agent one after another.
-  - The full and extended pipelines run the regression, smoke and performance tests and DAST in parallel in the same way (*Dynamic analysis (in parallel)*).
+  - A parallel run is asked for explicitly ([chapter 21](#21-one-after-another-by-default-credentials-from-ois-first-2026-12-09)). The four then run **in parallel**, as branches of the Jenkins stage *Static analysis*, in which each of them is a block of its own with its own state and log in both orders; SAST compiles and queues its scans in a copy of the workspace, and SonarQube starts once the unit tests have written the coverage. On a Windows agent the unit tests, Nexus IQ and SonarQube also take turns on the workspace, because a .NET build there locks the files Nexus IQ scans; `DSO_STATIC_ANALYSIS_PARALLEL=false` in the node properties of an agent keeps that agent one after another.
+  - The full and extended pipelines run the regression, smoke and performance tests and DAST in parallel in the same way (the Jenkins stage *Dynamic analysis*).
   - The report ends with the table **Manual Actions vs DevSecOps**: every step of the run with its own time, the time by hand, the time with DevSecOps (of the steps that ran in parallel only the longest), the time gained in percent and a summary in seconds, minutes and percent; with more than one service, every step lists all configured services with their times.
-  - Both parallel runs are off by default. Ticking the build parameter `RUN_IN_PARALLEL` of a build, or **Run unit tests, Nexus IQ, SAST and SonarQube at the same time** or **Run the regression, smoke and performance tests and DAST at the same time** in OneView under Admin, Library defaults (`staticAnalysis.parallel`, `dynamicAnalysis.parallel`), runs the stages at the same time; without a key, `true` in a service of `devsecops_config.yaml` does the same.
+  - Both parallel runs are off by default. Ticking the build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` of a build, or **Run unit tests, Nexus IQ, SAST and SonarQube at the same time** or **Run the regression, smoke and performance tests and DAST at the same time** in OneView under Admin, Library defaults (`staticAnalysis.parallel`, `dynamicAnalysis.parallel`), runs the stages at the same time; without a key, `true` in a service of `devsecops_config.yaml` does the same.
 - **Streamlined Configuration:**
   - The **main SAST section** holds only the AppScan application ID (`appId`) of the service.
   - `sast.scanName` is available in **Advanced Settings** for custom scan naming.
@@ -290,13 +295,13 @@ Nexus IQ identifies known open-source vulnerabilities (CVEs) and license complia
 
 ### Decoupled Pipeline Execution Order:
 1. **Stage 1: Build Artifact (without tests):** The pipeline builds deployable artifacts without executing unit tests. If the optional Node.js build is enabled (`build.node.enabled: true`), npm commands run as step 0 at the start of this stage before compiling backend code.
-2. **Stage 2: Static analysis (Unit Tests + Nexus IQ + SAST + SonarQube):** by default the four run one after another, as four stages; with the build parameter `RUN_IN_PARALLEL`, or with *Run unit tests, Nexus IQ, SAST and SonarQube at the same time* ticked in the Library defaults of OneView, they run as parallel branches of the Jenkins stage *Static analysis (in parallel)*, each as a block of its own.
+2. **Stage 2: Static analysis (Unit Tests + Nexus IQ + SAST + SonarQube):** the four are four blocks of the Jenkins stage *Static analysis*, each shown once. By default they run one after another; with the build parameter `RUN_SECURITY_STEPS_IN_PARALLEL`, or with *Run unit tests, Nexus IQ, SAST and SonarQube at the same time* ticked in the Library defaults of OneView, they run as parallel branches of that stage.
    - **Unit Tests:** Runs automated unit tests (including Node.js & Cypress tests) and aggregates JaCoCo & LCOV code coverage.
    - **Nexus IQ:** Evaluates open-source dependencies against security policies and prepares GoldenFix remediation.
    - **SAST (HCL AppScan):** Compiles and queues the scan of every service in a copy of the workspace (`<WORKSPACE_TMP>/dso-sast-workspace`, on a Windows agent `<WORKSPACE_TMP>\dso-sast`), so its compile never touches the files the other branches read, then waits for the results and the reports.
    - **SonarQube:** Starts a service once the unit tests of every service in the same source folder have written their coverage, ingests the test execution results and the JaCoCo/LCOV/Cypress coverage reports and enforces the SonarQube Quality Gate.
 3. **Stage 3: Results:** In a parallel run a failing branch turns its block red while the other branches finish, and the console and the report show how long the four stages would take one after another and how long they took at the same time.
-   - The full and extended pipelines run the regression, smoke and performance tests and DAST in the same way: one after another by default, and at the same time in *Dynamic analysis (in parallel)* with `RUN_IN_PARALLEL` or with *Run the regression, smoke and performance tests and DAST at the same time* ticked in the Library defaults of OneView.
+   - The full and extended pipelines run the regression, smoke and performance tests and DAST in the same way: as four blocks of the Jenkins stage *Dynamic analysis*: one after another by default, and at the same time with `RUN_SECURITY_STEPS_IN_PARALLEL` or with *Run the regression, smoke and performance tests and DAST at the same time* ticked in the Library defaults of OneView.
 
 ---
 
@@ -338,7 +343,7 @@ The Extended pipeline (`devSecOpsExtendedPipeline`) takes the build of the Secur
 1. **Monitor:** copies `pipeline-config.yaml`, `release-gate.json`, `build.tag` and `nexus-delivery.json` of the last successful build of the security pipeline.
 2. **Download artifacts from Nexus Repo:** the snapshot that the security pipeline delivered.
 3. **Lower test region deployment** (RD).
-4. **Tests and DAST:** the regression, smoke and performance tests and DAST against the lower test region, one after another by default; at the same time, in the stage *Dynamic analysis (in parallel)*, with the build parameter `RUN_IN_PARALLEL` or `dynamicAnalysis.parallel: true`.
+4. **Tests and DAST:** the regression, smoke and performance tests and DAST against the lower test region, as four blocks of the Jenkins stage *Dynamic analysis*, one after another by default; at the same time with the build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` or `dynamicAnalysis.parallel: true`.
 5. **Nexus release of the safe artifact** (stage 12), only while the release gate is open.
 6. **Higher test environment deployment** (QC, stage 13), only when the build parameter `DEPLOY_HIGHER_ENV` is ticked and the release gate is open: every stage of the security pipeline and of the extended pipeline is green, and no scanner count is above the policy.
 
@@ -397,11 +402,11 @@ Every pipeline execution streams performance and quality data to InfluxDB:
 ---
 
 ### Step-by-Step Walkthrough:
-1. **Navigate to Admin -> Products:** Click *Add Product*, supply your Product Code (e.g., `PAYHUB`), and set Jenkins Agent labels.
-2. **Add Service:**
-   - Click **Import config** (upload `devsecops_config.yaml` or `config.yaml`), OR
-   - Click **Copy values** (replicate an existing service), OR
-   - Fill in the form fields using contextual tooltips for guidance.
+1. **Open Self-service:** Choose the Business Service and *A new product* (or *A product in the portal*), then the pipeline (SAST, OSA, Security, Extended or Full) and the Jenkins Agent labels.
+2. **Add Service**, in the *Services* step:
+   - Click **Import devsecops_config.yaml** (upload `devsecops_config.yaml` or `config.yaml`, all its services or one), OR
+   - Click **Add a service** and choose **Copy values from** (replicate an existing service), OR
+   - Click **Add a service** and fill in the form fields using contextual tooltips for guidance.
 3. **Configure Security:**
    - Supply the AppScan application ID in the main SAST section; the API key comes from the library defaults.
    - Enter SonarQube credentials and choose either Badge Token or Badge Credentials ID.
@@ -409,8 +414,8 @@ Every pipeline execution streams performance and quality data to InfluxDB:
 4. **Configure Target Deployment:**
    - Set OpenShift namespace or VM UrbanCode application name.
    - Check *Disable Nexus Delivery* if you do not publish jars/wars to Nexus.
-5. **Save:** The *Add service* button activates once all required fields are valid.
-6. **Deploy Jenkinsfile:** Copy the generated single-line `Jenkinsfile` with its `pipelineKey` into your Git repository. The pipeline is ready to run!
+5. **Save:** The *Add service* button activates once all required fields are valid. The *Review* step shows what the save changes; the save creates the services and, for every service that has none of that type, the pipeline chosen.
+6. **Deploy Jenkinsfile:** Copy the generated single-line `Jenkinsfile` with its `pipelineKey` from the *Next steps* into your Git repository. The pipeline is ready to run!
 
 ---
 
@@ -730,7 +735,7 @@ pipeline {
 ```
 
 - `monitorSources()` copies `release-gate.json`, `build.tag`, `nexus-delivery.json` and `pipeline-config.yaml` of the security job that OneView names for the key, so the release gate knows the verdict of the static analysis. When the security job left no `release-gate.json`, or the file cannot be read, the gate stays closed: the static stages are not known to be green.
-- `dynamicAnalysis()` runs the four one after another by default, as the extended pipeline of the library does. `dynamicAnalysis(pipelineKey: KEY, parallel: true)` runs them at the same time, each as a block of its own in Jenkins; without the parameter the build parameter `RUN_IN_PARALLEL` of the job, when the Jenkinsfile declares it, and then the Library defaults of OneView decide ([chapter 21](#21-one-after-another-by-default-credentials-from-ois-first-2026-12-09)). `staticAnalysis()` takes the same parameter.
+- `dynamicAnalysis()` runs the four one after another by default, as the extended pipeline of the library does. `dynamicAnalysis(pipelineKey: KEY, parallel: true)` runs them at the same time, each as a block of its own in Jenkins; without the parameter the build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` of the job, when the Jenkinsfile declares it, and then the Library defaults of OneView decide ([chapter 21](#21-one-after-another-by-default-credentials-from-ois-first-2026-12-09)). `staticAnalysis()` takes the same parameter.
 - `higherEnvironmentDeployment()` reads `DEPLOY_HIGHER_ENV` of the build and asks the release gate, so the stage needs no `when` of its own. Unticked, it deploys nothing and says so; `deployHigherEnv: true` in the call deploys whenever the gate is open.
 - The extended pipeline of the library (`devSecOpsExtendedPipeline`) runs the same order, with the release of the safe artifact before the deployment to the higher test region.
 
@@ -797,16 +802,16 @@ Since 2026-12-09 every pipeline runs its stages one after another by default. Be
 |---|---|---|
 | 1 | The Jenkins environment variable `DSO_STATIC_ANALYSIS_PARALLEL` or `DSO_DYNAMIC_ANALYSIS_PARALLEL` | `true` runs the group at the same time, `false` one after another, whatever the build and the settings say |
 | 2 | `parallel: true` in a call of `devSecOpsStepApi.staticAnalysis()` or `dynamicAnalysis()` | Runs that step of a pipeline of the team's own design at the same time. `parallel: false` is the default and decides nothing: the build and the settings are read |
-| 3 | The build parameter `RUN_IN_PARALLEL` of the full, security and extended pipelines | Ticked, both groups of that build run at the same time. Not ticked, the default, the settings are read |
+| 3 | The build parameter `RUN_SECURITY_STEPS_IN_PARALLEL` of the full, security and extended pipelines | Ticked, both groups of that build run at the same time. Not ticked, the default, the settings are read |
 | 4 | With a key: **Run unit tests, Nexus IQ, SAST and SonarQube at the same time** and **Run the regression, smoke and performance tests and DAST at the same time** in OneView under Admin, Library defaults. Without a key: `staticAnalysis.parallel` and `dynamicAnalysis.parallel` of a service in `devsecops_config.yaml` | Ticked, or `true`, runs the group at the same time; without a key a service with `false` keeps the run one after another |
 | 5 | Nothing set | One after another |
 
 - Both boxes of the Library defaults are unticked in a new installation. The update of 2026-12-09 unticks them once in an installation that exists, because a stored value cannot tell a deliberate choice from the former default; an administrator ticks them again where every pipeline is to run in parallel. The OneView guide describes it in its upgrade note of changeset 059.
-- `RUN_IN_PARALLEL` appears on the page *Build with Parameters* from the second build of a job after the update, as Jenkins reads the parameters of a job from its last build. A security pipeline that starts the extended pipeline hands the ticked parameter on.
-- The first `[STATIC]` and `[DYNAMIC]` line of a run names what decided, for example `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time` or `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (the build parameter RUN_IN_PARALLEL is ticked)`.
+- `RUN_SECURITY_STEPS_IN_PARALLEL` appears on the page *Build with Parameters* from the second build of a job after the update, as Jenkins reads the parameters of a job from its last build. A security pipeline that starts the extended pipeline hands the ticked parameter on. The parameter was named `RUN_IN_PARALLEL` until 2026-12-15: a build that still receives the former name ticked runs in parallel as before and the console names the new parameter, and from the second build of a job after the update a job or a script that starts it passes `RUN_SECURITY_STEPS_IN_PARALLEL`.
+- The first `[STATIC]` and `[DYNAMIC]` line of a run names what decided, for example `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run one after another, the default - the build parameter RUN_SECURITY_STEPS_IN_PARALLEL or staticAnalysis.parallel: true runs them at the same time` or `[STATIC] Unit tests, Nexus IQ, SAST and SonarQube run at the same time (the build parameter RUN_SECURITY_STEPS_IN_PARALLEL is ticked)`.
 
 ### What Jenkins and the Report Show in a Parallel Run:
-- The Jenkins stage *Static analysis (in parallel)* holds four blocks, *Unit tests*, *Dependencies scan (Nexus IQ)*, *SAST - Static Application Security Tests - HCL AppScan* and *SCA (SonarQube)*, and *Dynamic analysis (in parallel)* holds the three tests and DAST. Each block has its own state, time and log, so it is visible what is running, what has ended and what failed. The four stages of the same names of the order one after another are shown as skipped in such a run, and in a run one after another the stage of the group is the skipped one.
+- The Jenkins stage *Static analysis* holds four blocks, *Unit tests*, *Dependencies scan (Nexus IQ)*, *SAST - Static Application Security Tests - HCL AppScan* and *SCA (SonarQube)*, and *Dynamic analysis* holds the three tests and DAST. Each block has its own state, time and log, so it is visible what is running, what has ended and what failed. Since 2026-12-15 a pipeline lists the checks of a group once and runs that one list one after another or as parallel branches (*Unit tests*, *Nexus IQ*, *AppScan* and *SonarQube*; *Regression tests*, *Smoke tests*, *Performance tests* and *DAST*), so Jenkins shows every check once in both orders and no stage as skipped because of the order.
 - The panel *Pipeline Stages* of the report, in Jenkins and on the pipeline page of OneView, opens a group that ran at the same time with a *Parallel block* line that names its stages, the time together and the time one after another; a dashed *AT THE SAME TIME* link joins the stages where a run one after another has an arrow; each stage says with which stages it ran in parallel; and the header of the report names the groups. A run one after another shows none of these.
 
 ### Credentials From OIS First:
@@ -848,3 +853,53 @@ influx-token  off
 ```
 
 An A2A key names an account and is of use only together with the A2A certificate; it is not a password, and OneView stores no password.
+
+---
+
+## 22. Every Check Once in Jenkins, One Way to Add Pipelines (2026-12-15)
+
+### What Jenkins Shows:
+Until 2026-12-15 a build showed the unit tests, Nexus IQ, SAST and SonarQube twice: four stages for the order one after another and the stage *Static analysis (in parallel)* for the parallel run, one of the two skipped. The regression, smoke and performance tests and DAST were shown twice in the same way. A pipeline now holds one list of the checks of a group and runs that list one after another or in parallel, so Jenkins shows every check once.
+
+| Stage in Jenkins | Blocks inside it, in both orders | Names of the branches in a parallel run |
+|---|---|---|
+| *Static analysis* (full and security pipelines) | *Unit tests*, *Dependencies scan (Nexus IQ)*, *SAST - Static Application Security Tests - HCL AppScan*, *SCA (SonarQube)* | *Unit tests*, *Nexus IQ*, *AppScan*, *SonarQube* |
+| *Dynamic analysis* (full and extended pipelines) | *Regression tests (>60% user stories coverage)*, *Smoke tests*, *Performance tests*, *DAST - Dynamic Application Security Tests - HCL AppScan* | *Regression tests*, *Smoke tests*, *Performance tests*, *DAST* |
+
+- Each block has its own state, time and log, as a stage had before. No stage is shown as skipped because of the order.
+- The names of the stages in the report, in the pull request comments, in the metrics and on the pipeline page of OneView are unchanged, and so is the *Parallel block* of the report in a parallel run ([chapter 21](#21-one-after-another-by-default-credentials-from-ois-first-2026-12-09)).
+
+### The Build Parameter RUN_SECURITY_STEPS_IN_PARALLEL:
+- The build parameter of the full, security and extended pipelines that asks for the parallel run is named `RUN_SECURITY_STEPS_IN_PARALLEL`. It is not ticked by default: the checks run one after another unless a setting asks otherwise. Ticked, both groups of that build run at the same time.
+- It was named `RUN_IN_PARALLEL` from 2026-12-09 to 2026-12-15. A build that still receives the former name ticked runs in parallel, and the console says: `the build parameter RUN_IN_PARALLEL is the former name of RUN_SECURITY_STEPS_IN_PARALLEL - it still works, name the new one in the jobs and scripts that start this pipeline`.
+- Jenkins hands a parameter to a build only while the job declares it. The first build of a job after the update still knows the former name; from the second build on the page *Build with Parameters* shows the new one. A job or a script that starts a pipeline with `RUN_IN_PARALLEL=true` has to name `RUN_SECURITY_STEPS_IN_PARALLEL` from then on. The security pipeline hands the tick to the extended job under both names, so the two jobs need not be updated at the same moment.
+- The two boxes of Admin, Library defaults, `staticAnalysis.parallel` and `dynamicAnalysis.parallel` of `devsecops_config.yaml`, the environment variables `DSO_STATIC_ANALYSIS_PARALLEL` and `DSO_DYNAMIC_ANALYSIS_PARALLEL` and the order in which they decide are unchanged. The help texts of the two boxes name the parameter.
+
+### In a Pipeline of Your Own Design:
+`devSecOpsStepApi.staticAnalysis(pipelineKey: KEY)` and `devSecOpsStepApi.dynamicAnalysis(pipelineKey: KEY)` ([chapter 19](#19-a-pipeline-of-your-own-design-devsecopsstepapi)), each called in one stage of the Jenkinsfile, show the same blocks inside that stage. To offer the tick on the page *Build with Parameters*, declare the parameter, as `examples/CustomExtendedPipeline/Jenkinsfile` of the library does; `parallel: true` in the call asks for the parallel run without it.
+
+```groovy
+parameters {
+    booleanParam(name: 'RUN_SECURITY_STEPS_IN_PARALLEL', defaultValue: false, description: 'Run security and quality checks in parallel')
+}
+```
+
+### Image Labels of an OpenShift Build:
+A correction from the `developer` branch of BBH. The labels `com.bbh.app.name`, `com.bbh.app.version` and `com.bbh.image.build` are now also written to the `Dockerfile` of the build context (`buildContext` of `deployment.openshift.rd`), the file the image is built from. Before, they were appended only to the file of `dockerFilePath`, after it had been copied to the build context, so an image whose Dockerfile lies in another folder than its build context was built without them. Nothing has to be set: the two are **Dockerfile** and **Build context** of the RD build under *OpenShift targets* of the service. The console names the file: `[OPENSHIFT] <service>: the image labels are written to <build context>/Dockerfile, the Dockerfile the image is built from`.
+
+### One Way to Add Services and Pipelines:
+Until 2026-12-15 OneView had three places that added a pipeline: Self-service, the product form under *Admin*, *Products*, which gave every new service a Full pipeline, and **Add pipeline** on the product page. Now there is one, **Self-service**:
+
+| What | Where |
+|---|---|
+| A new product with its services and pipelines | Self-service, *A new product* |
+| A new service of a product, or a pipeline of another type for its services | Self-service, *A product in the portal*. **Add services and pipelines** on the product page and in *Edit product* opens it with the product chosen |
+| The services of a `devsecops_config.yaml` or `config.yaml` | **Import devsecops_config.yaml**, next to **Add a service** in the *Services* step: all the services of the file or one of them. The form of each imported service opens in turn, filled in from the file, to be checked and added |
+| A product without services, such as an application of the QM Metric Tool or of Agile Assessment & Adoption | *Admin*, *Products*, **Add product** |
+| The settings of a service, the order of the services and the removal of a service | *Admin*, *Products*, **Edit product** |
+| The settings, the key and the removal of a pipeline | The product page and the pipeline page, as before |
+
+- The *Pipeline* step offers five pipelines: SAST, OSA, Security, Extended and Full. The Extended pipeline, the deployment and the tests that a Security pipeline starts after its scans, could be added only with **Add pipeline** before. After the save, open **Edit pipeline settings** on the product page: name the Jenkins job of the Security pipeline as **Security pipeline job** of the Extended pipeline, and the Jenkins job of the Extended pipeline as **Extended pipeline job** of the Security pipeline. The *Next steps* say so.
+- Self-service gives the pipeline chosen to every service of the product that has none of that type. A pipeline that a service is not to have is removed on the product page, with **Delete pipeline** in the *More* menu of the pipeline.
+- Gone from Admin: **Add service**, **Copy values from existing service**, **Duplicate service** and **Import devsecops_config.yaml** of the product form, **Add pipeline** of the product page, the field *Jenkins agents* of a new product and the notice *Pipeline keys generated* after a save. The form of a service in Self-service has **Copy values from** and the import, and the *Next steps* show each Jenkinsfile with its new key.
+- The API is unchanged: `POST /api/products`, `PUT /api/products/{id}` with `pipelineType`, and `POST /api/services/{id}/pipelines` answer as before.
