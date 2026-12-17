@@ -34,7 +34,7 @@
 
 ## 1. Overview and Standalone Model
 
-In the `DSOEnhancedWithoutPortal` branch, the library operates independently of ITSS COE OneView, the portal of the ITSS Center of Excellence with its areas DevSecOps, QM Metric Tool and Agile Assessment & Adoption (formerly the DevSecOps Management Portal):
+In the `DSOEnhancedWithoutPortal` branch, the library operates independently of ITSS COE OneView, the portal of the ITSS Center of Excellence with its areas DevSecOps, QM Metrics and Agile COE (formerly the DevSecOps Management Portal):
 
 - **No Portal Dependency:** The pipeline never polls OneView or any other external portal API for configuration and sends it no report, and Jenkins needs no `ONEVIEW_URL` (formerly `DSO_PORTAL_URL`); the variable belongs to the version with the portal, see `docs/USER_GUIDE_PORTAL.md`.
 - **Configuration as Code:** All pipeline parameters are stored in `devsecops_config.yaml` (or backward-compatible `config.yaml`) at the root of your application Git repository.
